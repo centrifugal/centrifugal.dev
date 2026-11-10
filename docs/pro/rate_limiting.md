@@ -73,6 +73,20 @@ This setting caps every connection to 100 commands per second for each command t
 
 From there you can tighten specific commands by adding explicit buckets — for example, lowering `publish` or `history` limits — without touching the rest. The sections below describe the full per-command configuration.
 
+## How a bucket counts
+
+A bucket with `rate` N and `interval` T holds up to N tokens and refills at N per T, continuously. Each command takes a token, and a command finding the bucket empty is over the limit. A bucket starts full.
+
+It is not a fixed window. `{"interval": "2m", "rate": 1200}` does not mean "1200 in any two minutes" – it means **up to 1200 at once, then 10 per second**. The rate and interval together set both how many commands may come in a burst and how fast they may come after it:
+
+* `{"interval": "1s", "rate": 10}` – up to 10 at once, then 10 per second.
+* `{"interval": "2m", "rate": 1200}` – up to 1200 at once, then 10 per second.
+* `{"interval": "1m", "rate": 3}` – up to 3 at once, then one every 20 seconds.
+
+The second shape is what `subscribe` usually needs: a client reconnecting resubscribes to all its channels at once, often in a single frame, but has no reason to keep subscribing at that rate afterwards. A bucket which allows the burst a reconnect needs and a low rate after it fits that, where `{"interval": "1s", "rate": 10}` would refuse the reconnect of a client on more than 10 channels.
+
+Several buckets in one limit must all allow a command, so they combine. `[{"interval": "1s", "rate": 50}, {"interval": "1h", "rate": 5000}]` allows up to 50 at once and 50 per second, until the hourly bucket's 5000 tokens are spent – from then on its refill holds the connection to 5000 per hour, about 1.4 per second. Keep in mind that the smallest bucket bounds the burst: with a `{"interval": "1s", "rate": 50}` bucket in the list, no more than 50 commands pass at once, whatever the other buckets allow.
+
 ## Protection layers
 
 :::info Version
