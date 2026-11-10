@@ -1,5 +1,5 @@
 ---
-description: "Configure operation rate limits in Centrifugo PRO per connection, user, or via Redis. Includes namespace overrides and abusive client disconnection."
+description: "Configure operation rate limits in Centrifugo PRO per connection, user, or via Redis. Reject or disconnect per limit, namespace overrides and abusive client disconnection."
 id: rate_limiting
 title: Operation rate limits
 ---
@@ -83,7 +83,7 @@ From there you can tighten specific commands by adding explicit buckets — for 
 
 Rate limits are applied in layers:
 
-* [`client_command`](#in-memory-per-connection-rate-limit) (and the per-user layers) bound the operations a connection or a user may perform.
+* [`client_command`](#in-memory-per-connection-rate-limit) (and the per-user layers) bound the operations a connection or a user may perform. Each limit either rejects a command over it or disconnects the connection, see [Reject or disconnect](#reject-or-disconnect).
 * [`client_error`](#disconnecting-abusive-or-misbehaving-connections) closes a connection that keeps producing protocol errors, so a misbehaving client stops consuming resources rather than being refused one command at a time.
 
 Each is described in detail below. Connection attempts per client address are best limited in your infrastructure (load balancer or reverse proxy), in front of Centrifugo. There are no universal values for them: start with [dry run](#try-limits-before-enforcing-them) and size the limits against your own traffic.
@@ -92,7 +92,8 @@ Each is described in detail below. Connection attempts per client address are be
 
 Every limit which is enforced can affect legitimate users, not only abusive ones. Before enabling a layer, consider what your clients will see:
 
-* **Refused commands.** A command over its limit gets the `111` (too many requests) error. SDKs retry a refused subscribe as a temporary error, while for publish, RPC, history and presence the error reaches your application code, which has to handle it.
+* **Refused commands.** A command over a limit which [rejects](#reject-or-disconnect) gets the `111` (too many requests) error. SDKs retry a refused subscribe as a temporary error, while for publish, RPC, history and presence the error reaches your application code, which has to handle it.
+* **Disconnects by command limits.** A command over a limit which [disconnects](#reject-or-disconnect) closes the connection with code `3013` (too many requests). SDKs reconnect with backoff and resubscribe to their channels.
 * **Disconnects.** `client_error` closes the connection with a code which tells SDKs not to reconnect. A legitimate client caught by a limit set too tight stays disconnected until the application reconnects it.
 * **Mass reconnects.** After a Centrifugo restart, a deploy or a network incident, many clients reconnect at once. Connection rate limits slow this recovery down – users behind a shared address (a corporate NAT, a mobile carrier gateway, a VPN) are affected first by limits applied per address.
 * **Shared user budgets.** `user_command` and `redis_user_command` limit a user across all their connections – tabs and devices of one user draw from the same buckets.
@@ -130,6 +131,92 @@ That makes the rollout a measurement rather than a bet:
 Because dry run drains the same buckets, the counter reports precisely what enforcement would have rejected — switching it off changes the verdict, not the accounting.
 
 `dry_run` is available on `client_command`, `user_command`, `redis_user_command` and `client_error`, and can be set per layer. It defaults to `false`, so existing configurations keep enforcing.
+
+## Reject or disconnect
+
+:::info Version
+
+`action` is available since Centrifugo v6.11.0.
+
+:::
+
+Every command limit has an action – what a command over it gets:
+
+* `reject` (the default) answers the command with the `111` (too many requests) error. The connection stays open.
+* `disconnect` closes the connection with code `3013` (too many requests). SDKs reconnect with backoff.
+
+The two serve different purposes. Rejecting suits **quotas** a client is expected to run into – a method a user may call a few times a minute – where the application shows the error and the user carries on. Disconnecting suits **protection** against abusive or broken clients: a rejected command still has to be read and answered, and a client which ignores the errors keeps sending, while a disconnect stops it right away.
+
+`client.rate_limit.action` sets the action for all command limits, and every limit – `total`, `default`, a command, a namespace override or an RPC method override – can set its own `action`, which takes precedence:
+
+```json title="config.json"
+{
+  "client": {
+    "rate_limit": {
+      "action": "disconnect",
+      "client_command": {
+        "enabled": true,
+        "total": {
+          "enabled": true,
+          "buckets": [{"interval": "1s", "rate": 50}]
+        },
+        "subscribe": {
+          "enabled": true,
+          "buckets": [{"interval": "2m", "rate": 1200}],
+          "namespace_overrides": [
+            {
+              "namespace_name": "public",
+              "enabled": true,
+              "buckets": [{"interval": "1m", "rate": 60}]
+            }
+          ]
+        },
+        "publish": {
+          "enabled": true,
+          "action": "reject",
+          "buckets": [{"interval": "1s", "rate": 5}]
+        },
+        "rpc": {
+          "enabled": true,
+          "buckets": [{"interval": "1s", "rate": 20}],
+          "method_overrides": [
+            {
+              "method": "charge_card",
+              "enabled": true,
+              "action": "reject",
+              "buckets": [{"interval": "1m", "rate": 3}]
+            }
+          ]
+        }
+      },
+      "user_command": {
+        "enabled": true,
+        "total": {
+          "enabled": true,
+          "buckets": [{"interval": "1s", "rate": 100}]
+        }
+      }
+    }
+  }
+}
+```
+
+Here everything disconnects – the connection's `total`, `subscribe` in any namespace, RPC in general, the user's `total` – except two limits which reject: `publish`, where the application tells the user to slow down, and `charge_card`, a quota of three calls a minute.
+
+Which action applies is decided by the limit which refused the command:
+
+* A command refused by its own buckets gets their action – or the action of `default`, when the command's buckets come from `default`.
+* A command refused by `total` gets the action of `total`.
+* A namespace override or an RPC method override replaces its base limit entirely, its action included: an override without `action` uses `client.rate_limit.action`, not the action of the base command.
+* In the per-user layers, a disconnect closes only the connection which sent the command, not the user's other connections.
+
+[Dry run](#try-limits-before-enforcing-them) never disconnects, as it never refuses. `client_error` is not affected by `action`: it always disconnects, see [Disconnecting abusive or misbehaving connections](#disconnecting-abusive-or-misbehaving-connections).
+
+:::tip
+
+A disconnected client reconnects. Limits per user (`user_command`, `redis_user_command`) keep their state across reconnects, so a client which goes on sending too much is disconnected again right away. Limits per connection start afresh on every new connection: combine disconnecting limits with a per-IP connection rate limit in your infrastructure, so how often a client may reconnect is bounded too.
+
+:::
 
 ## In-memory per connection rate limit
 
@@ -437,7 +524,9 @@ Their buckets remain fully effective. These commands consume tokens like any oth
 
 ### Disconnecting a client that exceeds them
 
-In `client_command`, an `unsubscribe` or `untrack` over its own bucket (or over the `default` bucket, when the command has none) counts as a client error, the same way a refused command does through its error reply. The command is still completed. With [`client_error`](#disconnecting-abusive-or-misbehaving-connections) enabled, a connection which keeps going over these buckets is disconnected:
+When the bucket of `unsubscribe` or `untrack` has the `disconnect` [action](#reject-or-disconnect), going over it disconnects the connection right away, in `client_command` and in `user_command` alike. The connection is closed, which releases all its subscriptions and tracked keys anyway.
+
+With the `reject` action, in `client_command`, an `unsubscribe` or `untrack` over its own bucket (or over the `default` bucket, when the command has none) counts as a client error, the same way a refused command does through its error reply. The command is still completed. With [`client_error`](#disconnecting-abusive-or-misbehaving-connections) enabled, a connection which keeps going over these buckets is disconnected:
 
 ```json title="config.json"
 {
@@ -474,7 +563,7 @@ Closing a connection is effective when combined with a limit on how quickly a cl
 
 :::
 
-Size these buckets carefully: a client legitimately switching channels quickly should not go over them. Run with `dry_run: true` first and watch the metric. Only the per-connection layer counts these commands as errors: going over a `user_command` bucket is only reported in the metric, so one session cannot affect a user's other sessions. An empty `total` bucket does not count as going over: it refuses the commands which can be refused.
+Size these buckets carefully: a client legitimately switching channels quickly should not go over them. Run with `dry_run: true` first and watch the metric. Only the per-connection layer counts these commands as errors: going over a `user_command` bucket with the `reject` action is only reported in the metric, so one session cannot affect a user's other sessions. An empty `total` bucket does not count as going over: it refuses the commands which can be refused.
 
 These buckets are also a useful signal on their own. Configured at a rate no normal client reaches, over-limit hits appear as `centrifugo_rate_limit_client_over_limit_count{command="unsubscribe"}` and indicate a connection behaving abnormally rather than a command being refused.
 
@@ -663,9 +752,15 @@ The configuration on error limits per connection may look like this:
 
 If a client will have more than 20 protocol errors per 5 second – it will be disconnected. Besides error replies, an `unsubscribe` or `untrack` over its `client_command` bucket counts as an error too, see [Disconnecting a client that exceeds them](#disconnecting-a-client-that-exceeds-them).
 
+Command limits with the `disconnect` [action](#reject-or-disconnect) close a connection on the first command over them, without going through error replies. `client_error` remains useful alongside them: it catches errors from other sources, and clients which keep running into limits which reject. Its buckets do not take an `action` – setting one is a configuration error.
+
 `client_error` also supports `dry_run`, which reports would-be disconnects to metrics (`layer="client_error"`) without ever disconnecting. Since this limit ends in a disconnect rather than a rejected command, sizing it in dry run first is worth the extra step.
 
 ## Upgrade notes
+
+Changes in Centrifugo v6.11.0:
+
+* **New option `action`** on `client.rate_limit` and on every command limit, see [Reject or disconnect](#reject-or-disconnect). It defaults to `reject`, so existing configurations keep rejecting.
 
 Changes in Centrifugo v6.10.0:
 
