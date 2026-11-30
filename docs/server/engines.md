@@ -201,6 +201,42 @@ The feature comes with a cost – it increases memory usage in Redis, possibly u
 
 To enable set the option to `true`.
 
+### `engine.redis.startup_wait_timeout`
+
+New in Centrifugo v6.10.4
+
+Duration, not set by default.
+
+How long Centrifugo waits on start for Redis which is not available yet: not reachable, or still loading its dataset. Centrifugo keeps trying to connect with a backoff, and exits with the error of the last attempt if Redis is still not available when the timeout passes. Without the option Centrifugo exits when the first attempt fails. An error which waiting can't fix, such as a wrong password, makes Centrifugo exit at once.
+
+```json title="config.json"
+{
+  "engine": {
+    "type": "redis",
+    "redis": {
+      "address": "redis://localhost:6379",
+      "startup_wait_timeout": "2m"
+    }
+  }
+}
+```
+
+The timeout applies to every Redis shard in turn, so with several shards which are all down the wait adds up.
+
+While Centrifugo waits, it does not listen yet, so readiness and liveness probes fail. In Kubernetes, with a timeout longer than what the liveness probe allows after start, add a `startupProbe`, otherwise the container is restarted during the wait.
+
+The option is also available for a separate Redis broker (`broker.redis.startup_wait_timeout`), Redis presence manager (`presence_manager.redis.startup_wait_timeout`), Redis map broker (`map_broker.redis.startup_wait_timeout`) and the [Redis Stream consumer](./consumers.md#consumersredis_streamstartup_wait_timeout).
+
+### `engine.redis.pub_sub_queue_max_size`
+
+New in Centrifugo v6.10.4
+
+Integer, default `67108864` (64 MB).
+
+Maximum size in bytes of messages received over Redis PUB/SUB which wait to be processed on a node, for all PUB/SUB connections of the engine together. When it is reached, new messages are dropped, and counted in the dropped messages metric – PUB/SUB delivery is at most once. Memory is only taken while messages wait.
+
+Raise it if a node drops messages in bursts of publications and has the memory for them. The option is also available as `broker.redis.pub_sub_queue_max_size` and `map_broker.redis.pub_sub_queue_max_size`.
+
 ### `engine.redis.detect_lost_writes`
 
 New in Centrifugo v6.10.4

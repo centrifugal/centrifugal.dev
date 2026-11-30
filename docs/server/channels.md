@@ -617,6 +617,10 @@ Available since Centrifugo v6.4.0.
 
 `shared_position_sync` (boolean, default `false`, Centrifugo PRO only) - can help reducing the number of position synchronization requests from Centrifugo to Broker's history API, see [more details](../pro/scalability.md#shared-position-sync) in Centrifugo PRO docs.
 
+### gap_repair
+
+`gap_repair` (boolean, default `false`, Centrifugo PRO only) - fills gaps in channel offsets from history before subscribers see them, so subscribers don't resubscribe after a node missed PUB/SUB messages. See [more details](../pro/scalability.md#gap-repair) in Centrifugo PRO docs.
+
 ### subscribe_cel
 
 `subscribe_cel` (string, default `""`, Centrifugo PRO only) – CEL expression for subscribe permission, see more details in [Channel CEL expressions](../pro/cel_expressions.md) of Centrifugo PRO.

@@ -176,6 +176,24 @@ Here is a description of various metrics exposed by Centrifugo.
 - **Description:** Counts the number of channels with one or more subscribers.
 - **Usage:** Useful for monitoring the activity and utilization of channels.
 
+#### centrifugo_node_gap_repair_count
+
+New in Centrifugo PRO v6.10.4
+
+- **Type:** Counter
+- **Labels:** result, channel_namespace
+- **Description:** Number of gaps in channel offsets found on the node in channels with [`gap_repair`](../pro/scalability.md#gap-repair) enabled, by `result`: `repaired`, `failed` (history could not fill the gap), `timeout` (the history read took too long), `overflow` (too many publications came during the repair), `too_large` (the gap was too long to repair).
+- **Usage:** Shows how often the node misses PUB/SUB messages and how many of these gaps were repaired. Results other than `repaired` mean subscribers of the channel on the node were resubscribed.
+
+#### centrifugo_node_gap_repair_publications
+
+New in Centrifugo PRO v6.10.4
+
+- **Type:** Counter
+- **Labels:** channel_namespace
+- **Description:** Number of publications sent to subscribers from history to fill gaps, in channels with [`gap_repair`](../pro/scalability.md#gap-repair) enabled.
+- **Usage:** Shows how many PUB/SUB messages the node missed and recovered from history.
+
 #### centrifugo_node_survey_duration_seconds
 
 :::caution Deprecated

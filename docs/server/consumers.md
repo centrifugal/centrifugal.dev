@@ -675,6 +675,14 @@ Env: `CENTRIFUGO_CONSUMERS_<NAME>_REDIS_STREAM_CONNECT_TIMEOUT`
 
 `connect_timeout` is a timeout for establishing connection to Redis.
 
+### `consumers[].redis_stream.startup_wait_timeout`
+
+Type: `Duration`. Not set by default. New in Centrifugo v6.10.4
+
+Env: `CENTRIFUGO_CONSUMERS_<NAME>_REDIS_STREAM_STARTUP_WAIT_TIMEOUT`
+
+How long Centrifugo waits on start for Redis which is not available yet, see [`engine.redis.startup_wait_timeout`](./engines.md#engineredisstartup_wait_timeout). Without it Centrifugo exits when the first attempt to connect fails.
+
 ### `consumers[].redis_stream.io_timeout`
 
 Type: `Duration`. Default: `4s`

@@ -486,6 +486,8 @@ A mechanism can be enabled by providing `client.token.jwks_public_endpoint` stri
 
 As soon as `client.token.jwks_public_endpoint` is set, all tokens will be verified using the JSON Web Key Set loaded from the JWKS endpoint. This makes it impossible to use non-JWK based tokens to connect and subscribe to private channels.
 
+The JWKS endpoint response must not exceed 1 MB, a larger one fails the key fetch (a JSON Web Key Set is normally a few KB).
+
 :::tip
 
 Read a tutorial in our blog about [using Centrifugo with Keycloak SSO](/blog/2023/03/31/keycloak-sso-centrifugo). In that case connection tokens are verified using public key loaded from the JWKS endpoint of Keycloak.

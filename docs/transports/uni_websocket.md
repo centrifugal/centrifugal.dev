@@ -41,6 +41,8 @@ JSON
 
 Centrifugo uses empty commands (`{}` in JSON case) as pings for unidirectional WS. You can ignore such messages or use them to detect broken connections (nothing received from a server for a long time).
 
+After the connect request, a client may send nothing but replies to these pings: one empty command (`{}` in JSON case) per ping, as clients written for the bidirectional protocol do. Since Centrifugo v6.10.4 any other message, or a second reply to the same ping, disconnects the client with the `bad request` disconnect code. When pings are disabled, a client must not send anything after connect.
+
 ## `uni_websocket`
 
 ### `uni_websocket.enabled`

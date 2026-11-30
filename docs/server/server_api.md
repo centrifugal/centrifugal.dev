@@ -85,6 +85,12 @@ To disable API key check on Centrifugo side you can use `http_api.insecure` conf
 
 We also recommend protecting the Centrifugo API with a TLS layer.
 
+### `http_api.max_request_body_size`
+
+Integer. Default: `33554432` (32 MB). New in Centrifugo v6.10.4
+
+Maximum size in bytes of a server HTTP API request body, for `/api/<method>` endpoints and the legacy `/api` endpoint. A larger request is answered with HTTP 413. A value of `0` or less means the default. Raise it if you send larger publications or batches over the HTTP API.
+
 ## API methods
 
 Server API supports many methods. Let's describe them starting with the most important `publish` operation.

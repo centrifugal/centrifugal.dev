@@ -95,6 +95,10 @@ Another option is `websocket.compression_min_size`. Default 0. This is a minimal
 
 It's also possible to control the websocket compression level defined at [compress/flate](https://golang.org/pkg/compress/flate/#NewWriter). By default, when compression with a client is negotiated, Centrifugo uses compression level 1 (BestSpeed). If you want to set a custom compression level, use the `websocket.compression_level` configuration option.
 
+## Client ping frames
+
+Centrifugo answers WebSocket ping frames sent by a client, but limits how often a client may send them – far above what keepalive needs. Since Centrifugo v6.10.4 a client sending ping frames faster is disconnected with close code `1008` and reason `too many pings`. The same applies to [unidirectional WebSocket](./uni_websocket.md).
+
 ## Protobuf binary protocol
 
 In most cases you will use Centrifugo with JSON protocol which is used by default. It consists of simple human-readable frames that can be easily inspected. Also it's a very simple task to publish JSON encoded data to HTTP API endpoint. You may want to use binary Protobuf client protocol if:

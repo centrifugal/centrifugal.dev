@@ -73,6 +73,34 @@ To enable in the specific channel namespace use boolean channel option `shared_p
 }
 ```
 
+## Gap repair
+
+A node can miss PUB/SUB messages while the channel history still has them: for example, its connection to the broker dropped for a moment, or Redis disconnected a slow PUB/SUB connection. Without gap repair, every subscriber of the channel on that node with positioning or recovery sees the gap with the next publication and is resubscribed to recover. With many subscribers, this means many resubscribes and history requests at once.
+
+When `gap_repair` is enabled, the node notices the gap first, reads the missing publications from history once for the channel, and sends them to subscribers in order before the publication which showed the gap. Publications which come meanwhile wait for the repair. If history can't fill the gap (the stream was reset or trimmed, the read failed or took longer than a second, the gap is longer than 256 publications, or too many publications came meanwhile), the waiting publications are sent as they came, and subscribers resubscribe as without gap repair.
+
+Gap repair also covers a lost last publication of a channel, found by the periodic position check.
+
+To enable in the specific channel namespace use boolean channel option `gap_repair`. It only works in channels with history and positioning or recovery:
+
+```json title="config.json"
+{
+  "channel": {
+    "namespaces": [
+      {
+        "name": "example",
+        "history_size": 100,
+        "history_ttl": "300s",
+        "force_recovery": true,
+        "gap_repair": true
+      }
+    ]
+  }
+}
+```
+
+It costs nothing until a gap happens. Repairs are counted by [`centrifugo_node_gap_repair_count`](../server/observability.md#centrifugo_node_gap_repair_count) and [`centrifugo_node_gap_repair_publications`](../server/observability.md#centrifugo_node_gap_repair_publications) metrics. Gap repair can be combined with [shared position sync](#shared-position-sync).
+
 ## Leverage Redis replicas
 
 Centrifugo users have Redis setups with replication configured. Replication is usually used in a Redis Sentinel based primary-replica setup, or in Redis Cluster where each cluster shard may consist of a primary and several replicas.
