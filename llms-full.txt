@@ -321,7 +321,7 @@ See real-world benchmarks in the [Million WebSocket with Centrifugo](/blog/2020/
 
 Centrifugo scales horizontally across multiple nodes connected into a cluster. Publishing a message to a channel on any node delivers it to all subscribers across the cluster via a PUB/SUB broker.
 
-The primary broker is Redis, with support for client-side consistent sharding and Redis Cluster. Redis-compatible databases (Valkey, AWS ElastiCache, Google Memorystore, KeyDB, DragonflyDB) and NATS are also supported.
+The primary broker is Redis, with support for client-side consistent sharding and Redis Cluster. Redis-compatible databases (Valkey, AWS ElastiCache, Google Memorystore, DragonflyDB) and NATS are also supported.
 
 The [PostgreSQL broker](../server/engines.md#postgresql-broker) is an alternative for teams already running PostgreSQL who want to eliminate Redis as a dependency. It implements stream and map subscription storage on PostgreSQL and enables transactional publishing — `cf_stream_publish` or `cf_map_publish` called inside your own SQL transaction commits the real-time event atomically with your business write, eliminating the dual-write problem. Requires PostgreSQL 16 or later.
 
@@ -3610,6 +3610,8 @@ JSON
 
 Centrifugo uses empty commands (`{}` in JSON case) as pings for unidirectional WS. You can ignore such messages or use them to detect broken connections (nothing received from a server for a long time).
 
+After the connect request, a client may send nothing but replies to these pings: one empty command (`{}` in JSON case) per ping, as clients written for the bidirectional protocol do. Since Centrifugo v6.10.4 any other message, or a second reply to the same ping, disconnects the client with the `bad request` disconnect code. When pings are disabled, a client must not send anything after connect.
+
 ## `uni_websocket`
 
 ### `uni_websocket.enabled`
@@ -3832,6 +3834,10 @@ To enable WebSocket compression for raw WebSocket endpoint set `websocket.compre
 Another option is `websocket.compression_min_size`. Default 0. This is a minimal size of message in bytes for which we use `deflate` compression when writing it to client's connection. Default value `0` means that we will compress all messages when `websocket.compression` enabled and compression support negotiated with client.
 
 It's also possible to control the websocket compression level defined at [compress/flate](https://golang.org/pkg/compress/flate/#NewWriter). By default, when compression with a client is negotiated, Centrifugo uses compression level 1 (BestSpeed). If you want to set a custom compression level, use the `websocket.compression_level` configuration option.
+
+## Client ping frames
+
+Centrifugo answers WebSocket ping frames sent by a client, but limits how often a client may send them – far above what keepalive needs. Since Centrifugo v6.10.4 a client sending ping frames faster is disconnected with close code `1008` and reason `too many pings`. The same applies to [unidirectional WebSocket](./uni_websocket.md).
 
 ## Protobuf binary protocol
 
@@ -4632,6 +4638,8 @@ Centrifugo supports JSON Web Key (JWK) [spec](https://tools.ietf.org/html/rfc751
 A mechanism can be enabled by providing `client.token.jwks_public_endpoint` string option to Centrifugo (HTTP address).
 
 As soon as `client.token.jwks_public_endpoint` is set, all tokens will be verified using the JSON Web Key Set loaded from the JWKS endpoint. This makes it impossible to use non-JWK based tokens to connect and subscribe to private channels.
+
+The JWKS endpoint response must not exceed 1 MB, a larger one fails the key fetch (a JSON Web Key Set is normally a few KB).
 
 :::tip
 
@@ -5784,6 +5792,12 @@ If not specified Centrifugo namespace inherits value from `channel.history_meta_
 
 The motivation to have history meta information TTL is as follows. When using a history in a channel, Centrifugo keeps some metadata for each channel stream. Metadata includes the latest stream offset and its epoch value. In some cases, when channels are created for а short time and then not used anymore, created metadata can stay in memory while not useful. For example, you can have a personal user channel but after using your app for a while user left it forever. From a long-term perspective, this can be an unwanted memory growth. Setting a reasonable value to this option can help to expire metadata faster (or slower if you need it). The rule of thumb here is to keep this value larger than history TTL used.
 
+### history_meta_ttl_initial
+
+`history_meta_ttl_initial` ([duration](./configuration.md#duration-type), available since Centrifugo v6.10.4) – how long the history stream metadata of a channel of the namespace is kept until the channel's first publication (with seconds precision). Subscribing to a channel creates its metadata; with this option set, a channel nobody published to keeps it only this long after its last subscriber left. Useful for namespaces where clients can subscribe to channels with arbitrary names. Must be at least 3 × `client.channel_position_check_delay`.
+
+If not specified Centrifugo namespace inherits value from [channel.history_meta_ttl_initial](./configuration.md#channelhistory_meta_ttl_initial), which is off by default.
+
 ### recovery_max_publication_limit
 
 `recovery_max_publication_limit` (integer, default `0`, available since Centrifugo v6.10.3) – the maximum number of publications Centrifugo returns to a client recovering a channel of the namespace. A client which missed more is not recovered (`recovered: false`) and gets none of them: partial recovery would leave a gap. If zero, [client.recovery_max_publication_limit](./configuration.md#clientrecovery_max_publication_limit) is used, `300` by default.
@@ -6089,6 +6103,10 @@ Available since Centrifugo v6.4.0.
 ### shared_position_sync
 
 `shared_position_sync` (boolean, default `false`, Centrifugo PRO only) - can help reducing the number of position synchronization requests from Centrifugo to Broker's history API, see [more details](../pro/scalability.md#shared-position-sync) in Centrifugo PRO docs.
+
+### gap_repair
+
+`gap_repair` (boolean, default `false`, Centrifugo PRO only) - fills gaps in channel offsets from history before subscribers see them, so subscribers don't resubscribe after a node missed PUB/SUB messages. See [more details](../pro/scalability.md#gap-repair) in Centrifugo PRO docs.
 
 ### subscribe_cel
 
@@ -7476,6 +7494,20 @@ The motivation to have history meta information TTL is as follows. When using a 
 
 It's possible to redefine `history_meta_ttl` on channel namespace level.
 
+### `channel.history_meta_ttl_initial`
+
+[Duration](#duration-type). Default `0` (off). New in Centrifugo v6.10.4
+
+How long the stream or map meta of a channel is kept until the channel's first publication. Subscribing to a channel with history, or reading its position, creates the channel's meta even when nothing was ever published there, and by default it is kept for [`channel.history_meta_ttl`](#channelhistory_meta_ttl) (30 days). When clients can subscribe to channels with arbitrary names, for example random ones, each name leaves a meta behind for that long. This option bounds that: such a meta disappears this long after the channel's last subscriber left, in every broker (memory, Redis, PostgreSQL) and map broker.
+
+Live subscribers keep the meta while they stay subscribed. The first publication switches the meta to `history_meta_ttl` (or the map's meta TTL). A meta created again after it expired starts with this TTL again.
+
+A client which was away from a channel nobody published to for longer than this can't recover its position there and gets `recovered: false`. Choose a value above your typical reconnect gaps (deploys, network outages) so that idle channels recover seamlessly.
+
+Must be at least 3 × `client.channel_position_check_delay`. Zero keeps such metas as long as any other.
+
+It's possible to redefine `history_meta_ttl_initial` on channel namespace level, and `map.meta_ttl_initial` for map namespaces.
+
 ### `channel.proxy.subscribe`
 
 Object.
@@ -8563,6 +8595,14 @@ Boolean. Default: `false`. New in Centrifugo v6.2.3
 
 If set to `true`, the consumer will read uncommitted messages from Kafka. By default, it uses `ReadCommitted` mode.
 
+### `consumers[].kafka.start_offset`
+
+String. Default: `"earliest"`. New in Centrifugo v6.10.4
+
+Where a consumer starts in a partition which has no committed offset in the consumer group yet (a new consumer group, or a topic added to an existing one): `earliest` reads from the oldest record still in the topic, `latest` reads only records produced from now on. Partitions with a committed offset resume from it, whatever this option is.
+
+Use `latest` to keep a new consumer group from processing all the records still in retention, for example in [publication data mode](#publication-data-mode), where they would reach online clients.
+
 ### `consumers[].kafka.sasl_mechanism`
 
 String. Default: `""`.
@@ -8869,6 +8909,14 @@ Type: `Duration`. Default: `1s`
 Env: `CENTRIFUGO_CONSUMERS_<NAME>_REDIS_STREAM_CONNECT_TIMEOUT`
 
 `connect_timeout` is a timeout for establishing connection to Redis.
+
+### `consumers[].redis_stream.startup_wait_timeout`
+
+Type: `Duration`. Not set by default. New in Centrifugo v6.10.4
+
+Env: `CENTRIFUGO_CONSUMERS_<NAME>_REDIS_STREAM_STARTUP_WAIT_TIMEOUT`
+
+How long Centrifugo waits on start for Redis which is not available yet, see [`engine.redis.startup_wait_timeout`](./engines.md#engineredisstartup_wait_timeout). Without it Centrifugo exits when the first attempt to connect fails.
 
 ### `consumers[].redis_stream.io_timeout`
 
@@ -9708,7 +9756,7 @@ The Engine in Centrifugo is responsible for:
 * keep publication history (in channels where it was configured to be kept)
 * save/retrieve online presence information
 
-By default, Centrifugo uses a `memory` engine – where all the data is kept in Centrifugo process memory. And there is another full-featured Engine implementation – `redis` – where Centrifugo utilizes [Redis](https://redis.io/) (or Redis-compatible storages like AWS Elasticache, Google Memorystore, KeyDB, DragonflyDB, Valkey).
+By default, Centrifugo uses a `memory` engine – where all the data is kept in Centrifugo process memory. And there is another full-featured Engine implementation – `redis` – where Centrifugo utilizes [Redis](https://redis.io/) (or Redis-compatible storages like Valkey, AWS ElastiCache, Google Memorystore, DragonflyDB).
 
 With default `memory` engine you can start only one node of Centrifugo, while Redis engine allows running several nodes on different machines for high availability and to scale client connections. In distributed case all Centrifugo nodes will be connected via broker PUB/SUB, will discover each other and deliver publications to the node where active channel subscribers exist – so it's possible to publish message to a channel on any node and it will be automatically delivered to subscriber which can be connected to another Centrifugo node.
 
@@ -9755,7 +9803,7 @@ Trade-offs:
 
 Centrifugo integrates with it to provide a scalable and highly available real-time messaging solution. When running multiple Centrifugo nodes and pointing them to a Redis installation by configuring the Redis engine, you get a distributed real-time messaging system where Centrifugo nodes form a cluster and communicate with each other over Redis PUB/SUB. In this case, channel history and presence information are stored in Redis.
 
-These days, the engine also supports Redis-compatible storage solutions such as AWS ElastiCache, KeyDB, DragonflyDB, and Valkey (see more information [below](#redis-compatible-storages)).
+These days, the engine also supports Redis-compatible storage solutions such as Valkey, AWS ElastiCache (including Serverless), Google Memorystore and DragonflyDB (see more information [below](#redis-compatible-storages)).
 
 To switch from the in-memory engine to the Redis engine, update your configuration as follows:
 
@@ -9893,6 +9941,100 @@ This may be useful to drastically reduce the time of Redis operation if you call
 The feature comes with a cost – it increases memory usage in Redis, possibly up to 2x from what was spent on presence information before enabling (less if you use `info` attached to a client connection, since Centrifugo does not include info payload to user mapping structures).
 
 To enable set the option to `true`.
+
+### `engine.redis.startup_wait_timeout`
+
+New in Centrifugo v6.10.4
+
+Duration, not set by default.
+
+How long Centrifugo waits on start for Redis which is not available yet: not reachable, or still loading its dataset. Centrifugo keeps trying to connect with a backoff, and exits with the error of the last attempt if Redis is still not available when the timeout passes. Without the option Centrifugo exits when the first attempt fails. An error which waiting can't fix, such as a wrong password, makes Centrifugo exit at once.
+
+```json title="config.json"
+{
+  "engine": {
+    "type": "redis",
+    "redis": {
+      "address": "redis://localhost:6379",
+      "startup_wait_timeout": "2m"
+    }
+  }
+}
+```
+
+The timeout applies to every Redis shard in turn, so with several shards which are all down the wait adds up.
+
+While Centrifugo waits, it does not listen yet, so readiness and liveness probes fail. In Kubernetes, with a timeout longer than what the liveness probe allows after start, add a `startupProbe`, otherwise the container is restarted during the wait.
+
+The option is also available for a separate Redis broker (`broker.redis.startup_wait_timeout`), Redis presence manager (`presence_manager.redis.startup_wait_timeout`), Redis map broker (`map_broker.redis.startup_wait_timeout`) and the [Redis Stream consumer](./consumers.md#consumersredis_streamstartup_wait_timeout).
+
+### `engine.redis.pub_sub_queue_max_size`
+
+New in Centrifugo v6.10.4
+
+Integer, default `67108864` (64 MB).
+
+Maximum size in bytes of messages received over Redis PUB/SUB which wait to be processed on a node, for all PUB/SUB connections of the engine together. When it is reached, new messages are dropped, and counted in the dropped messages metric – PUB/SUB delivery is at most once. Memory is only taken while messages wait.
+
+Raise it if a node drops messages in bursts of publications and has the memory for them. The option is also available as `broker.redis.pub_sub_queue_max_size` and `map_broker.redis.pub_sub_queue_max_size`.
+
+### `engine.redis.detect_lost_writes`
+
+New in Centrifugo v6.10.4
+
+Boolean, default `false`.
+
+Redis replication and persistence are asynchronous. After a failover to a replica that missed the latest writes, or a restart from an older RDB or AOF file, a channel's history may lose its latest publications while keeping its epoch. New publications then reuse offsets that clients have already seen, and clients skip them as duplicates. Maps have the same problem with their change streams.
+
+With `detect_lost_writes` enabled, Centrifugo detects that a Redis server's data may have lost writes, and the channels and maps stored on that server start a new epoch. Subscribers then get the usual "not recovered" signal and resync from the current state, instead of silently missing publications.
+
+```json title="config.json"
+{
+  "engine": {
+    "type": "redis",
+    "redis": {
+      "address": "redis://localhost:6379",
+      "detect_lost_writes": true
+    }
+  }
+}
+```
+
+How detection works depends on the server:
+
+* **Redis 7+ and Valkey** – Centrifugo detects restarts and failovers using the server's Lua script cache, which is never persisted and never replicated. This needs no extra permissions.
+* **Redis 6, DragonflyDB, AWS ElastiCache Serverless** – the script cache can't show a restart there, so Centrifugo detects lost writes only in channels with subscribers, when a subscriber receives an offset it has already seen. [`detect_lost_writes_with_info`](#engineredisdetect_lost_writes_with_info) covers all channels on Redis 6 and DragonflyDB (but not on ElastiCache Serverless, which does not allow it).
+
+At start, Centrifugo logs a `redis potential lost writes detection` line for every Redis shard, also when the option is off. It shows which detection is in use and which are supported by the server, with the reasons for those that are not. When the option is on and only limited detection is available, the line is logged at warn level.
+
+Things to know:
+
+* Enable the option on every Centrifugo node. During a rolling upgrade, detection is complete once all nodes run with it.
+* Expect one resync of subscribers after every failover or restart of a Redis server – even one that lost nothing. Centrifugo can't know what a server lost, so it treats every restart or failover as potentially lossy. Only channels and maps stored on the affected server resync: in Redis Cluster those of the failed shard.
+* Enabling the option on existing data resets nothing.
+* In Redis Cluster, a slot moved to another node keeps its history without resync while its source node is alive.
+* Centrifugo keeps a small key with the server's lineage under its prefix: `<prefix>.lineage.state` (one per hash slot in Redis Cluster).
+
+Detections are reported by the [`centrifugo_broker_redis_potential_lost_writes_detections`](./observability.md#centrifugo_broker_redis_potential_lost_writes_detections) and [`centrifugo_broker_redis_potential_lost_writes_epoch_resets`](./observability.md#centrifugo_broker_redis_potential_lost_writes_epoch_resets) metrics.
+
+The option is also available for a separate Redis broker (`broker.redis.detect_lost_writes`) and for the Redis map broker (`map_broker.redis.detect_lost_writes`).
+
+### `engine.redis.detect_lost_writes_with_info`
+
+New in Centrifugo v6.10.4
+
+Boolean, default `false`. Turns on detection by itself: [`detect_lost_writes`](#engineredisdetect_lost_writes) isn't needed with it.
+
+Makes Centrifugo detect lost writes with the Redis `INFO` command, which shows the replication history of a server. It catches every case the default detection catches, also on Redis 6 and DragonflyDB, plus a quick failback to the old primary before any Centrifugo call reached the new one.
+
+The cost:
+
+* `INFO` runs in Lua scripts, so the Redis user needs the `@dangerous` ACL category. Some managed services do not allow `INFO` in scripts at all (AWS ElastiCache Serverless) – the startup log line tells whether it's supported.
+* More resyncs without any loss: channels and maps also start a new epoch when a Redis primary gets its first replica or has had no replicas for a while, and in Redis Cluster when their slot moves to another node.
+
+Use it when silent loss in rare failback scenarios matters more to you than the extra resyncs and permissions.
+
+The option is also available as `broker.redis.detect_lost_writes_with_info` and `map_broker.redis.detect_lost_writes_with_info`.
 
 ### `engine.redis.tls`
 
@@ -10137,13 +10279,21 @@ Centrifugo PRO supports Redis Cluster [sharded PUB/SUB](../pro/scalability.md#re
 
 When using Redis engine it's possible to point Centrifugo not only to Redis itself, but also to the other Redis compatible server. Such servers may work just fine if implement Redis protocol and support all the data structures Centrifugo uses and have PUB/SUB implemented.
 
-Some known options:
+#### Tested by Centrifugal Labs
 
-* [AWS Elasticache](https://aws.amazon.com/elasticache/) – it was reported to work, but we suggest you testing the setup including failover tests and the work under load.
-* [Google Memorystore](https://cloud.google.com/memorystore) – was also reported to work, we also suggest you testing the setup including failover tests and the work under load.
-* [KeyDB](https://keydb.dev/) – should work fine with Centrifugo, no known problems at this point regarding Centrifugo compatibility.
+The following were tested with the broker (publish, history), the map broker, PUB/SUB delivery, failovers and – where the service offers them – maintenance events and resharding:
+
+* [Valkey](https://github.com/valkey-io/valkey) – works, both self-hosted and as a managed service (see below). Valkey supports everything Centrifugo uses from Redis 7, including [detection of lost writes](#engineredisdetect_lost_writes).
+* [AWS ElastiCache](https://aws.amazon.com/elasticache/), node-based clusters (Valkey, Redis OSS 7 and 6) – works with cluster mode on and off and with TLS. Use the primary endpoint with cluster mode off and the configuration endpoint with cluster mode on. During a failover publishes fail until ElastiCache promotes the replica and moves the primary endpoint, then Centrifugo continues without restart.
+* [AWS ElastiCache Serverless](https://aws.amazon.com/elasticache/serverless/) (Valkey and Redis OSS) – works. TLS is required (`rediss://`). Serverless presents itself as a Redis Cluster, which Centrifugo detects automatically, so configure [sharded PUB/SUB](../pro/scalability.md#redis-cluster-sharded-pubsub) as for any Redis Cluster. Serverless runs Lua scripts in its proxy and does not allow `INFO` in scripts, so [`detect_lost_writes`](#engineredisdetect_lost_writes) detects lost writes only in channels with subscribers there (the startup log says so).
+* [Google Memorystore](https://cloud.google.com/memorystore) – Memorystore for Redis, Memorystore for Redis Cluster, and Memorystore for Valkey (cluster mode on and off) all work. Connect to the instance address (Memorystore for Redis), or to the discovery endpoint (Redis Cluster, Valkey in cluster mode) or primary endpoint (Valkey with cluster mode off). Redis Cluster and Valkey are reached over Private Service Connect, so a service connection policy must exist in your VPC before you create them. When Memorystore for Redis fails over, the old primary keeps running as a replica behind the same address: Centrifugo notices the `READONLY` replies and reconnects to the new primary. Maintenance, which fails shards over and replaces nodes, does not interrupt sharded PUB/SUB.
+
+Managed services were tested without persistence, so a restart from disk was not covered. We still suggest testing your own setup, including failovers and work under load.
+
+#### Other Redis compatible storages
+
 * [DragonflyDB](https://dragonflydb.io/) - should work fine (if you experience issues with it try enabling `engine.redis.force_resp2` option). We have not tested a Redis Cluster emulation mode provided by DragonflyDB yet. We suggest you testing the setup including failover tests and work under load.
-* [Valkey](https://github.com/valkey-io/valkey) – should work fine since it's based on Redis v7, but no tests were performed by Centrifugal Labs.
+* [KeyDB](https://keydb.dev/) – may work, but it has not been updated for a long time, so we do not recommend it. Prefer Redis or Valkey.
 
 ### Redis IAM authentication
 
@@ -10643,7 +10793,7 @@ In contrast, the Redis broker uses separate PUB/SUB and Stream mechanisms. When 
 
 **Other differences to be aware of:**
 
-- **Meta TTL not refreshed on reads.** The Redis and Memory brokers refresh the channel metadata TTL when `History()` is called — so a channel with active readers but no publishers stays alive. The PostgreSQL broker does not: meta TTL is only set/refreshed on publish. A channel that stops receiving publishes will eventually have its meta expire, even if clients are still reading history.
+- **Meta TTL not refreshed on reads.** The Redis and Memory brokers refresh the channel metadata TTL when `History()` is called — so a channel with active readers but no publishers stays alive. The PostgreSQL broker does not: meta TTL is only set/refreshed on publish, except for channels nobody published to yet. A channel that stops receiving publishes will eventually have its meta expire, even if clients are still reading history.
 - **Polling-based delivery, not PUB/SUB.** Each Centrifugo node polls the PostgreSQL stream table independently. With N nodes, that's N× the read load on PostgreSQL. The Redis broker uses native PUB/SUB where the message is delivered once and fanned out. For multi-node PG setups, [Centrifugo PRO's broker fan-out](../pro/map_subscriptions.md#broker-fan-out) reduces this to one poller per shard.
 - **Partition-based cleanup.** Data is cleaned up by dropping entire daily partitions (controlled by `partition_retention_days`), not per-channel TTL. Individual publications can't expire independently — the whole partition is dropped or retained. Align `partition_retention_days` with your longest channel `history_ttl` to control storage.
 - **`p_history_ttl` should not exceed `partition_retention_days`** — once a partition is dropped, the rows are gone regardless of the TTL. For example, with the default `partition_retention_days: 7`, setting `history_ttl` to 30 days would promise more history than the partitions retain.
@@ -10948,6 +11098,7 @@ Everything above maps to a handful of namespace options:
 | [`history_size`](./channels.md#history_size) | How many publications the stream keeps (window size) |
 | [`history_ttl`](./channels.md#history_ttl) | How long publications are kept (window age) |
 | [`history_meta_ttl`](./channels.md#history_meta_ttl) | How long the stream's epoch/offset metadata survives |
+| [`history_meta_ttl_initial`](./channels.md#history_meta_ttl_initial) | How long that metadata survives until the channel's first publication |
 | [`force_recovery`](./channels.md#force_recovery) | Make subscriptions recoverable (implies positioning) |
 | [`force_positioning`](./channels.md#force_positioning) | Detect dropped messages on live connections (`3010` on loss) |
 | [`force_recovery_mode`](./channels.md#force_recovery_mode) | `stream` (all messages) or `cache` (latest only) |
@@ -11673,6 +11824,12 @@ When using `recoverable` or `persistent` mode, Redis must retain all stream data
 
 PostgreSQL-backed storage for durable, persistent state. Requires **PostgreSQL 16** or later. Centrifugo creates the required tables automatically on startup (unless `skip_schema_init` is set).
 
+:::caution Schema change in v6.10.4
+
+Centrifugo v6.10.4 updates the schema, and older versions don't start with it. See the [release notes](https://github.com/centrifugal/centrifugo/releases/tag/v6.10.4) before upgrading if you may need to roll back or use `skip_schema_init`.
+
+:::
+
 ```json title="config.json"
 {
   "map_broker": {
@@ -11842,6 +11999,7 @@ Declares the subscription type for the namespace — one of the [supported types
 | `map.stream_size` | integer | | Max stream entries (auto-derived for recoverable/persistent: 100) |
 | `map.stream_ttl` | [duration](./configuration.md#duration-type) | | Stream entry retention (auto-derived for recoverable/persistent: "1m") |
 | `map.meta_ttl` | [duration](./configuration.md#duration-type) | | Metadata retention (auto-derived) |
+| `map.meta_ttl_initial` | [duration](./configuration.md#duration-type) | | Metadata retention until the map's first publication, see [channel.history_meta_ttl_initial](./configuration.md#channelhistory_meta_ttl_initial) (inherited when not set). Not for `"ephemeral"` mode |
 
 #### Map publish permissions
 
@@ -12631,6 +12789,24 @@ Here is a description of various metrics exposed by Centrifugo.
 - **Description:** Counts the number of channels with one or more subscribers.
 - **Usage:** Useful for monitoring the activity and utilization of channels.
 
+#### centrifugo_node_gap_repair_count
+
+New in Centrifugo PRO v6.10.4
+
+- **Type:** Counter
+- **Labels:** result, channel_namespace
+- **Description:** Number of gaps in channel offsets found on the node in channels with [`gap_repair`](../pro/scalability.md#gap-repair) enabled, by `result`: `repaired`, `failed` (history could not fill the gap), `timeout` (the history read took too long), `overflow` (too many publications came during the repair), `too_large` (the gap was too long to repair).
+- **Usage:** Shows how often the node misses PUB/SUB messages and how many of these gaps were repaired. Results other than `repaired` mean subscribers of the channel on the node were resubscribed.
+
+#### centrifugo_node_gap_repair_publications
+
+New in Centrifugo PRO v6.10.4
+
+- **Type:** Counter
+- **Labels:** channel_namespace
+- **Description:** Number of publications sent to subscribers from history to fill gaps, in channels with [`gap_repair`](../pro/scalability.md#gap-repair) enabled.
+- **Usage:** Shows how many PUB/SUB messages the node missed and recovered from history.
+
 #### centrifugo_node_survey_duration_seconds
 
 :::caution Deprecated
@@ -12954,6 +13130,20 @@ New in Centrifugo v6.8.1
 - **Labels:** broker_name, channel_type, pub_sub_processor
 - **Description:** Number of messages buffered in Redis PUB/SUB of the Redis map broker.
 - **Usage:** Monitor buffer levels to detect potential bottlenecks in map broker message processing and prevent message drops.
+
+#### centrifugo_broker_redis_potential_lost_writes_detections
+
+- **Type:** Counter
+- **Labels:** broker_name, reason
+- **Description:** Number of times this node detected that a Redis server's data may have lost writes, with [`detect_lost_writes`](./engines.md#engineredisdetect_lost_writes) enabled. `reason` is `restart_or_failover`, `stale_copy` (a server came back with data it had before a failover) or `reused_offset` (a subscriber received an offset it had already seen). The first use of a fresh Redis server is not counted.
+- **Usage:** Shows Redis failovers and restarts as Centrifugo saw them. Each detection is followed by a resync of subscribers of the affected channels and maps.
+
+#### centrifugo_broker_redis_potential_lost_writes_epoch_resets
+
+- **Type:** Counter
+- **Labels:** broker_name, kind, detection
+- **Description:** Number of channel streams (`kind` is `stream`) and maps (`kind` is `map`) that started a new epoch because their Redis server's data may have lost writes. `detection` is `script_cache` (the default detection) or `info` (with [`detect_lost_writes_with_info`](./engines.md#engineredisdetect_lost_writes_with_info)).
+- **Usage:** Shows how many channels and maps resynced their subscribers after a detection. Used for both the broker and the map broker.
 
 #### centrifugo_broker_publish_suppressed_count
 
@@ -15689,6 +15879,12 @@ Boolean. Default: `false`.
 To disable API key check on Centrifugo side you can use `http_api.insecure` configuration option (boolean, default `false`). Use it in development only or make sure to protect the API endpoint by proxy or firewall rules in production – to prevent anyone with access to the endpoint to send commands over your unprotected Centrifugo API.
 
 We also recommend protecting the Centrifugo API with a TLS layer.
+
+### `http_api.max_request_body_size`
+
+Integer. Default: `33554432` (32 MB). New in Centrifugo v6.10.4
+
+Maximum size in bytes of a server HTTP API request body, for `/api/<method>` endpoints and the legacy `/api` endpoint. A larger request is answered with HTTP 413. A value of `0` or less means the default. Raise it if you send larger publications or batches over the HTTP API.
 
 ## API methods
 
@@ -23633,14 +23829,23 @@ The proxy endpoint is an extension of [Centrifugo OSS proxy](../server/proxy.md)
 ```json
 {
     "events": [
-        {"channel": "chat:index", "type": "occupied", "time_ms": 1697206286533}
+        {"channel": "chat:index", "type": "occupied", "time_ms": 1697206286533, "version": 1697206286533000}
     ]
 }
 ```
 
-The payload may contain a batch of events, that's why `events` is an array – this is important for achieving high event throughput. Your backend must be fast enough to keep up with the events rate and volume, otherwise event queues will grow. Event queues are bounded – if too many events are waiting for delivery, the oldest undelivered events are dropped, while new events are still accepted.
+The payload may contain a batch of events, that's why `events` is an array – this is important for achieving high event throughput. Your backend must be fast enough to keep up with the events rate and volume, otherwise event queues will grow. Event queues are bounded (`max_queue_length` events per partition, see below) – if too many events are waiting for delivery, the oldest undelivered events are dropped, while new events are still accepted. Centrifugo PRO logs an error and increments the [`centrifugo_channel_state_events_queue_dropped_checks_total`](./observability_enhancements.md#centrifugo_channel_state_events_queue_dropped_checks_total) metric when this happens – it's a signal to make the backend faster, and to sync channel state as described at the end of this page.
 
-Respond with an empty result object, without an `error` object set, to let Centrifugo PRO know that events were processed successfully. If the request to the backend fails or the response contains an `error` object, Centrifugo PRO will retry sending events with exponential backoff and jitter.
+Respond with an empty result object, without an `error` object set, to let Centrifugo PRO know that events were processed successfully. If the request to the backend fails or the response contains an `error` object, Centrifugo PRO will retry sending events with exponential backoff and jitter. The same event may occasionally be delivered more than once – for example, after a retry of a request your backend has already processed, or a repeated `vacated` for a channel which is already vacated. Make your handler idempotent: process an event so that receiving it again changes nothing.
+
+Rarely, an older event of a channel may also arrive after a newer one – for example, when your backend handles a request only after Centrifugo PRO timed it out and sent the events again. To apply events in order, use `version`: versions of a channel's events grow over time, also after Redis lost data – as long as the clock of a new Redis primary is not behind the old one's by more than the failover took, which holds for servers with synchronized clocks. With `detect_lost_writes` enabled, the clock of a new primary may be behind by up to 10 minutes more. Keep the version of the last event you applied for each channel, and skip an event whose `version` is not above it. With SQL this is one condition:
+
+```sql
+UPDATE channels SET state = $type, version = $version
+WHERE name = $channel AND version < $version;
+```
+
+Versions are not consecutive: do not expect them to grow by one. During a rolling upgrade from a Centrifugo PRO version without event versions, events may come with `version` 0 – apply those without comparing, and keep the version you stored. A backend which ignores `version` and treats each event as the channel's current state works too: it only sees a repeat or a rare older event as described.
 
 Here is an example of an HTTP handler for processing channel state events using Flask:
 
@@ -23668,7 +23873,7 @@ if __name__ == '__main__':
     app.run(port=3000)
 ```
 
-When the last subscriber leaves a channel, Centrifugo PRO delays the `vacated` event by a configurable interval (default `5s`) before sending it. If a client resubscribes during this interval, the `vacated` event is cancelled. This avoids unnecessary webhooks for quick reconnect scenarios. These are configurable via `channel_state` options. `num_partitions` (default `128`) sets the number of isolated partitions used to serialize channel state events in the system.
+When the last subscriber leaves a channel, Centrifugo PRO delays the `vacated` event by a configurable interval (default `5s`) before sending it. If a client resubscribes during this interval, the `vacated` event is cancelled. This avoids unnecessary webhooks for quick reconnect scenarios. These are configurable via `channel_state` options. `num_partitions` (default `128`) sets the number of isolated partitions used to serialize channel state events in the system. `max_queue_length` (default `100000`) is the number of events which may wait for delivery per partition: increase it to survive a longer slowdown or outage of your backend without dropping events. `detect_lost_writes` (default `false`) is described below.
 
 :::caution
 
@@ -23683,6 +23888,8 @@ When the last subscriber leaves a channel, Centrifugo PRO delays the `vacated` e
     "redis": {
       "channel_state": {
         "vacated_event_delay": "10s",
+        "max_queue_length": 100000,
+        "detect_lost_writes": true,
         "num_partitions": 128
       }
     }
@@ -23729,7 +23936,13 @@ For example, to use a dedicated Redis instance for presence with channel state e
 
 When a separate presence manager is enabled, `channel_state` options are read from `presence_manager.redis.channel_state` instead of `engine.redis.channel_state`.
 
-Centrifugo PRO does the best effort delivering channel state events, making retries when the backend endpoint is unavailable (with exponential backoff), also survives cases when Centrifugo node dies unexpectedly. But there are scenarios when events may be lost — some of them are described above (Redis eviction, configuration changes). Even as best-effort notifications, channel state events can be very useful for applications — for example, to lazily clean up resources or update external state when channels become empty. For cases where stronger consistency is required, we recommend periodically syncing state by querying channel presence information using the server API.
+With `detect_lost_writes` enabled, Centrifugo PRO detects that Redis lost data of channel state – after a failover to a replica which missed the latest writes, or a restart without persistence – and sends the current state of the affected channels again: `occupied` for every channel which still has subscribers. Without it, as in earlier versions, such a loss may leave a channel `vacated` for your backend while it has subscribers. The detection needs Redis 7+ or Valkey, with no proxy between Centrifugo and Redis. On other servers, or when the Redis ACL does not permit `SCRIPT LOAD`, nothing is detected and Centrifugo PRO logs a warning at start. Expect repeated `occupied` events after every Redis restart or failover, also a planned one which lost nothing, and sometimes after resharding a Redis Cluster. They are sent gradually, so that your backend is not flooded and other events are not delayed behind them. The option is separate from the Redis engine's [`detect_lost_writes`](../server/engines.md#engineredisdetect_lost_writes), which makes subscribers resync – enable each where you need it.
+
+Centrifugo PRO does the best effort delivering channel state events, making retries when the backend endpoint is unavailable (with exponential backoff), also survives cases when Centrifugo node dies unexpectedly. But there are scenarios when events may be lost — some of them are described above (Redis eviction, configuration changes). Others:
+
+* Your backend falls behind until an event queue is full: the oldest undelivered events are dropped (see the metric above).
+* Redis loses data before the events were delivered, or shortly after a channel became empty – a channel may then stay `occupied` for your backend. With `detect_lost_writes`, a channel which has subscribers is always reported `occupied` again; a channel which became empty around the loss may still be missed.
+ Even as best-effort notifications, channel state events can be very useful for applications — for example, to lazily clean up resources or update external state when channels become empty. For cases where stronger consistency is required, we recommend periodically syncing state by querying channel presence information using the server API.
 
 ---
 
@@ -25683,7 +25896,7 @@ Distribute read load across PostgreSQL replicas:
 }
 ```
 
-Replicas are used when `replica.enabled` is `true` and `replica.dsn` lists them – Centrifugo does not start when only one of the two is set. Reads from subscribers are spread across replicas, and a subscriber's read includes at least what it already received in live updates. With replicas, Centrifugo checks on start that the database is compatible with this, and logs an error if it is not or if the check can't be run. The stream broker reads history from replicas for every history call, including server API ones – as replicas lag behind the primary, a publication may be missing from history read right after it was published. When the [in-memory cache layer](#in-memory-cache-layer) is enabled, cache loads and syncs read from the primary, not from replicas.
+Replicas are used when `replica.enabled` is `true` and `replica.dsn` lists them – Centrifugo does not start when only one of the two is set. Reads from subscribers are spread across replicas, and a subscriber's read includes at least what it already received in live updates. With replicas, Centrifugo checks on start that the database is compatible with this, and logs an error if it is not or if the check can't be run. The stream broker reads history from replicas, including for server API calls (channels without publications may be read from the primary) – as replicas lag behind the primary, a publication may be missing from history read right after it was published. When the [in-memory cache layer](#in-memory-cache-layer) is enabled, cache loads and syncs read from the primary, not from replicas.
 
 ### Broker fan-out
 
@@ -25708,6 +25921,8 @@ By default, every Centrifugo node polls the PostgreSQL outbox independently. Wit
 ```
 
 Shard leadership is coordinated through PostgreSQL advisory locks — only one node per shard holds the lock and processes outbox entries. Lock IDs are `broker_fanout.advisory_lock_base_id` plus the shard number, so brokers with fan-out in the same database need lock ranges which don't overlap: the default base is the same for all map brokers, and for all stream brokers. Centrifugo does not start when brokers with the same `dsn` have overlapping ranges – the same database reached through different DSNs is not checked.
+
+With Redis, outbox rows are published in batches. Bursts of large publications (from a few KB) can exceed the Redis limit of a PUB/SUB connection (`client-output-buffer-limit pubsub`, 32 MB by default): Redis then disconnects the node, which misses publications until it subscribes again. If you publish large messages this way, raise the limit in Redis.
 
 :::tip
 Automatic daily partitioning with configurable retention is built into the open-source PostgreSQL broker via the `partition_retention_days` and `partition_lookahead_days` settings — see [PostgreSQL map broker configuration](/docs/server/map_subscriptions#postgresql).
@@ -26313,6 +26528,13 @@ These metrics describe the pgx connection pool Centrifugo PRO uses for PostgreSQ
 - **Labels:** name, partition
 - **Description:** Consuming lag of the channel state events queue, per partition, in milliseconds.
 - **Usage:** A single lagging partition usually points at an unbalanced key distribution rather than at overall throughput.
+
+#### centrifugo_channel_state_events_queue_dropped_checks_total
+
+- **Type:** Counter
+- **Labels:** name, partition
+- **Description:** Since Centrifugo v6.10.4. Number of checks which found that undelivered channel state events were dropped from the queue of a partition, because the queue reached its maximum length while the backend endpoint was behind. Each partition is checked every 15 seconds, and a check counts only when more events were dropped since the previous one – so the value is the number of checks, not the number of dropped events. Every counted check is also logged as an error.
+- **Usage:** Alert on any increase. Dropped events may include `vacated` events, so after an increase sync the state of channels using presence information, as the [channel events](./channel_events.md) docs recommend.
 
 ### License
 
@@ -28916,6 +29138,34 @@ To enable in the specific channel namespace use boolean channel option `shared_p
 }
 ```
 
+## Gap repair
+
+A node can miss PUB/SUB messages while the channel history still has them: for example, its connection to the broker dropped for a moment, or Redis disconnected a slow PUB/SUB connection. Without gap repair, every subscriber of the channel on that node with positioning or recovery sees the gap with the next publication and is resubscribed to recover. With many subscribers, this means many resubscribes and history requests at once.
+
+When `gap_repair` is enabled, the node notices the gap first, reads the missing publications from history once for the channel, and sends them to subscribers in order before the publication which showed the gap. Publications which come meanwhile wait for the repair. If history can't fill the gap (the stream was reset or trimmed, the read failed or took longer than a second, the gap is longer than 256 publications, or too many publications came meanwhile), the waiting publications are sent as they came, and subscribers resubscribe as without gap repair.
+
+Gap repair also covers a lost last publication of a channel, found by the periodic position check.
+
+To enable in the specific channel namespace use boolean channel option `gap_repair`. It only works in channels with history and positioning or recovery:
+
+```json title="config.json"
+{
+  "channel": {
+    "namespaces": [
+      {
+        "name": "example",
+        "history_size": 100,
+        "history_ttl": "300s",
+        "force_recovery": true,
+        "gap_repair": true
+      }
+    ]
+  }
+}
+```
+
+It costs nothing until a gap happens. Repairs are counted by [`centrifugo_node_gap_repair_count`](../server/observability.md#centrifugo_node_gap_repair_count) and [`centrifugo_node_gap_repair_publications`](../server/observability.md#centrifugo_node_gap_repair_publications) metrics. Gap repair can be combined with [shared position sync](#shared-position-sync).
+
 ## Leverage Redis replicas
 
 Centrifugo users have Redis setups with replication configured. Replication is usually used in a Redis Sentinel based primary-replica setup, or in Redis Cluster where each cluster shard may consist of a primary and several replicas.
@@ -30773,7 +31023,7 @@ For other real-time transports, the memory usage per connection can differ. So t
 
 ### Can Centrifugo scale horizontally?
 
-Yes, it can do this using built-in Redis engine. Centrifugo also works with Redis-compatible storages such as AWS Elasticache, Google Memorystore, KeyDB, DragonflyDB. It's also possible to use Nats broker (for at most once delivery only).
+Yes, it can do this using built-in Redis engine. Centrifugo also works with Redis-compatible storages such as Valkey, AWS ElastiCache (including Serverless), Google Memorystore, DragonflyDB. It's also possible to use Nats broker (for at most once delivery only).
 
 See [engines](../server/engines.md) and [scalability considerations](../getting-started/design.md#scalability-considerations).
 

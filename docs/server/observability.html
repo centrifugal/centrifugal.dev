@@ -17,8 +17,8 @@
 <link rel="search" type="application/opensearchdescription+xml" title="Centrifugo" href="/opensearch.xml">
 
 
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.3/font/bootstrap-icons.css"><link rel="stylesheet" href="/assets/css/styles.5f7681a9.css">
-<script src="/assets/js/runtime~main.531453ff.js" defer="defer"></script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.3/font/bootstrap-icons.css"><link rel="stylesheet" href="/assets/css/styles.46887012.css">
+<script src="/assets/js/runtime~main.b5f87e1b.js" defer="defer"></script>
 <script src="/assets/js/main.ca0706b1.js" defer="defer"></script>
 </head>
 <body>
@@ -135,6 +135,22 @@
 <li class=""><strong>Type:</strong> Gauge</li>
 <li class=""><strong>Description:</strong> Counts the number of channels with one or more subscribers.</li>
 <li class=""><strong>Usage:</strong> Useful for monitoring the activity and utilization of channels.</li>
+</ul>
+<h4 class="anchor anchorTargetHideOnScrollNavbar_vjPI" id="centrifugo_node_gap_repair_count">centrifugo_node_gap_repair_count<a href="#centrifugo_node_gap_repair_count" class="hash-link" aria-label="Direct link to centrifugo_node_gap_repair_count" title="Direct link to centrifugo_node_gap_repair_count" translate="no">​</a></h4>
+<p>New in Centrifugo PRO v6.10.4</p>
+<ul>
+<li class=""><strong>Type:</strong> Counter</li>
+<li class=""><strong>Labels:</strong> result, channel_namespace</li>
+<li class=""><strong>Description:</strong> Number of gaps in channel offsets found on the node in channels with <a class="" href="/docs/pro/scalability#gap-repair"><code>gap_repair</code></a> enabled, by <code>result</code>: <code>repaired</code>, <code>failed</code> (history could not fill the gap), <code>timeout</code> (the history read took too long), <code>overflow</code> (too many publications came during the repair), <code>too_large</code> (the gap was too long to repair).</li>
+<li class=""><strong>Usage:</strong> Shows how often the node misses PUB/SUB messages and how many of these gaps were repaired. Results other than <code>repaired</code> mean subscribers of the channel on the node were resubscribed.</li>
+</ul>
+<h4 class="anchor anchorTargetHideOnScrollNavbar_vjPI" id="centrifugo_node_gap_repair_publications">centrifugo_node_gap_repair_publications<a href="#centrifugo_node_gap_repair_publications" class="hash-link" aria-label="Direct link to centrifugo_node_gap_repair_publications" title="Direct link to centrifugo_node_gap_repair_publications" translate="no">​</a></h4>
+<p>New in Centrifugo PRO v6.10.4</p>
+<ul>
+<li class=""><strong>Type:</strong> Counter</li>
+<li class=""><strong>Labels:</strong> channel_namespace</li>
+<li class=""><strong>Description:</strong> Number of publications sent to subscribers from history to fill gaps, in channels with <a class="" href="/docs/pro/scalability#gap-repair"><code>gap_repair</code></a> enabled.</li>
+<li class=""><strong>Usage:</strong> Shows how many PUB/SUB messages the node missed and recovered from history.</li>
 </ul>
 <h4 class="anchor anchorTargetHideOnScrollNavbar_vjPI" id="centrifugo_node_survey_duration_seconds">centrifugo_node_survey_duration_seconds<a href="#centrifugo_node_survey_duration_seconds" class="hash-link" aria-label="Direct link to centrifugo_node_survey_duration_seconds" title="Direct link to centrifugo_node_survey_duration_seconds" translate="no">​</a></h4>
 <div class="theme-admonition theme-admonition-caution admonition_xJq3 alert alert--warning"><div class="admonitionHeading_Gvgb"><span class="admonitionIcon_Rf37"><svg viewBox="0 0 16 16"><path fill-rule="evenodd" d="M8.893 1.5c-.183-.31-.52-.5-.887-.5s-.703.19-.886.5L.138 13.499a.98.98 0 0 0 0 1.001c.193.31.53.501.886.501h13.964c.367 0 .704-.19.877-.5a1.03 1.03 0 0 0 .01-1.002L8.893 1.5zm.133 11.497H6.987v-2.003h2.039v2.003zm0-3.004H6.987V5.987h2.039v4.006z"></path></svg></span>Deprecated</div><div class="admonitionContent_BuS1"><p>This Summary is deprecated and will be removed in Centrifugo v7. Use the <code>_histogram</code> companion below. Not exposed when <a href="#native-histograms" class=""><code>prometheus.native_histograms</code></a> is enabled.</p></div></div>
@@ -419,6 +435,20 @@
 <li class=""><strong>Labels:</strong> broker_name, channel_type, pub_sub_processor</li>
 <li class=""><strong>Description:</strong> Number of messages buffered in Redis PUB/SUB of the Redis map broker.</li>
 <li class=""><strong>Usage:</strong> Monitor buffer levels to detect potential bottlenecks in map broker message processing and prevent message drops.</li>
+</ul>
+<h4 class="anchor anchorTargetHideOnScrollNavbar_vjPI" id="centrifugo_broker_redis_potential_lost_writes_detections">centrifugo_broker_redis_potential_lost_writes_detections<a href="#centrifugo_broker_redis_potential_lost_writes_detections" class="hash-link" aria-label="Direct link to centrifugo_broker_redis_potential_lost_writes_detections" title="Direct link to centrifugo_broker_redis_potential_lost_writes_detections" translate="no">​</a></h4>
+<ul>
+<li class=""><strong>Type:</strong> Counter</li>
+<li class=""><strong>Labels:</strong> broker_name, reason</li>
+<li class=""><strong>Description:</strong> Number of times this node detected that a Redis server&#x27;s data may have lost writes, with <a class="" href="/docs/server/engines#engineredisdetect_lost_writes"><code>detect_lost_writes</code></a> enabled. <code>reason</code> is <code>restart_or_failover</code>, <code>stale_copy</code> (a server came back with data it had before a failover) or <code>reused_offset</code> (a subscriber received an offset it had already seen). The first use of a fresh Redis server is not counted.</li>
+<li class=""><strong>Usage:</strong> Shows Redis failovers and restarts as Centrifugo saw them. Each detection is followed by a resync of subscribers of the affected channels and maps.</li>
+</ul>
+<h4 class="anchor anchorTargetHideOnScrollNavbar_vjPI" id="centrifugo_broker_redis_potential_lost_writes_epoch_resets">centrifugo_broker_redis_potential_lost_writes_epoch_resets<a href="#centrifugo_broker_redis_potential_lost_writes_epoch_resets" class="hash-link" aria-label="Direct link to centrifugo_broker_redis_potential_lost_writes_epoch_resets" title="Direct link to centrifugo_broker_redis_potential_lost_writes_epoch_resets" translate="no">​</a></h4>
+<ul>
+<li class=""><strong>Type:</strong> Counter</li>
+<li class=""><strong>Labels:</strong> broker_name, kind, detection</li>
+<li class=""><strong>Description:</strong> Number of channel streams (<code>kind</code> is <code>stream</code>) and maps (<code>kind</code> is <code>map</code>) that started a new epoch because their Redis server&#x27;s data may have lost writes. <code>detection</code> is <code>script_cache</code> (the default detection) or <code>info</code> (with <a class="" href="/docs/server/engines#engineredisdetect_lost_writes_with_info"><code>detect_lost_writes_with_info</code></a>).</li>
+<li class=""><strong>Usage:</strong> Shows how many channels and maps resynced their subscribers after a detection. Used for both the broker and the map broker.</li>
 </ul>
 <h4 class="anchor anchorTargetHideOnScrollNavbar_vjPI" id="centrifugo_broker_publish_suppressed_count">centrifugo_broker_publish_suppressed_count<a href="#centrifugo_broker_publish_suppressed_count" class="hash-link" aria-label="Direct link to centrifugo_broker_publish_suppressed_count" title="Direct link to centrifugo_broker_publish_suppressed_count" translate="no">​</a></h4>
 <ul>

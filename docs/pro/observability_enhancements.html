@@ -17,8 +17,8 @@
 <link rel="search" type="application/opensearchdescription+xml" title="Centrifugo" href="/opensearch.xml">
 
 
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.3/font/bootstrap-icons.css"><link rel="stylesheet" href="/assets/css/styles.5f7681a9.css">
-<script src="/assets/js/runtime~main.531453ff.js" defer="defer"></script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.3/font/bootstrap-icons.css"><link rel="stylesheet" href="/assets/css/styles.46887012.css">
+<script src="/assets/js/runtime~main.b5f87e1b.js" defer="defer"></script>
 <script src="/assets/js/main.ca0706b1.js" defer="defer"></script>
 </head>
 <body>
@@ -289,6 +289,13 @@
 <li class=""><strong>Labels:</strong> name, partition</li>
 <li class=""><strong>Description:</strong> Consuming lag of the channel state events queue, per partition, in milliseconds.</li>
 <li class=""><strong>Usage:</strong> A single lagging partition usually points at an unbalanced key distribution rather than at overall throughput.</li>
+</ul>
+<h4 class="anchor anchorTargetHideOnScrollNavbar_vjPI" id="centrifugo_channel_state_events_queue_dropped_checks_total">centrifugo_channel_state_events_queue_dropped_checks_total<a href="#centrifugo_channel_state_events_queue_dropped_checks_total" class="hash-link" aria-label="Direct link to centrifugo_channel_state_events_queue_dropped_checks_total" title="Direct link to centrifugo_channel_state_events_queue_dropped_checks_total" translate="no">​</a></h4>
+<ul>
+<li class=""><strong>Type:</strong> Counter</li>
+<li class=""><strong>Labels:</strong> name, partition</li>
+<li class=""><strong>Description:</strong> Since Centrifugo v6.10.4. Number of checks which found that undelivered channel state events were dropped from the queue of a partition, because the queue reached its maximum length while the backend endpoint was behind. Each partition is checked every 15 seconds, and a check counts only when more events were dropped since the previous one – so the value is the number of checks, not the number of dropped events. Every counted check is also logged as an error.</li>
+<li class=""><strong>Usage:</strong> Alert on any increase. Dropped events may include <code>vacated</code> events, so after an increase sync the state of channels using presence information, as the <a class="" href="/docs/pro/channel_state_events">channel events</a> docs recommend.</li>
 </ul>
 <h3 class="anchor anchorTargetHideOnScrollNavbar_vjPI" id="license">License<a href="#license" class="hash-link" aria-label="Direct link to License" title="Direct link to License" translate="no">​</a></h3>
 <h4 class="anchor anchorTargetHideOnScrollNavbar_vjPI" id="centrifugo_license_expiration_timestamp_seconds">centrifugo_license_expiration_timestamp_seconds<a href="#centrifugo_license_expiration_timestamp_seconds" class="hash-link" aria-label="Direct link to centrifugo_license_expiration_timestamp_seconds" title="Direct link to centrifugo_license_expiration_timestamp_seconds" translate="no">​</a></h4>

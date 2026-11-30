@@ -17,8 +17,8 @@
 <link rel="search" type="application/opensearchdescription+xml" title="Centrifugo" href="/opensearch.xml">
 
 
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.3/font/bootstrap-icons.css"><link rel="stylesheet" href="/assets/css/styles.5f7681a9.css">
-<script src="/assets/js/runtime~main.531453ff.js" defer="defer"></script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.3/font/bootstrap-icons.css"><link rel="stylesheet" href="/assets/css/styles.46887012.css">
+<script src="/assets/js/runtime~main.b5f87e1b.js" defer="defer"></script>
 <script src="/assets/js/main.ca0706b1.js" defer="defer"></script>
 </head>
 <body>
@@ -39,6 +39,7 @@
 <p>JSON</p>
 <h2 class="anchor anchorTargetHideOnScrollNavbar_vjPI" id="ping">Ping<a href="#ping" class="hash-link" aria-label="Direct link to Ping" title="Direct link to Ping" translate="no">​</a></h2>
 <p>Centrifugo uses empty commands (<code>{}</code> in JSON case) as pings for unidirectional WS. You can ignore such messages or use them to detect broken connections (nothing received from a server for a long time).</p>
+<p>After the connect request, a client may send nothing but replies to these pings: one empty command (<code>{}</code> in JSON case) per ping, as clients written for the bidirectional protocol do. Since Centrifugo v6.10.4 any other message, or a second reply to the same ping, disconnects the client with the <code>bad request</code> disconnect code. When pings are disabled, a client must not send anything after connect.</p>
 <h2 class="anchor anchorTargetHideOnScrollNavbar_vjPI" id="uni_websocket"><code>uni_websocket</code><a href="#uni_websocket" class="hash-link" aria-label="Direct link to uni_websocket" title="Direct link to uni_websocket" translate="no">​</a></h2>
 <h3 class="anchor anchorTargetHideOnScrollNavbar_vjPI" id="uni_websocketenabled"><code>uni_websocket.enabled</code><a href="#uni_websocketenabled" class="hash-link" aria-label="Direct link to uni_websocketenabled" title="Direct link to uni_websocketenabled" translate="no">​</a></h3>
 <p>Boolean, default: <code>false</code>.</p>
