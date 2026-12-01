@@ -22,6 +22,19 @@ Many things said in the Centrifugo doc can be considered as extra documentation 
 
 :::
 
+## Agent skill for coding agents
+
+[Centrifugal agent skills](https://github.com/centrifugal/skills) help coding agents (Claude Code, Codex, Cursor, GitHub Copilot, Gemini CLI and others reading `SKILL.md`) build, configure and debug apps with Centrifugo. The `centrifugo` skill covers v6 configuration, channels and permissions, authentication and proxies, client SDKs and server SDKs, Centrifugo PRO features, and a probe for debugging a running server. It is checked against released Centrifugo and SDK versions.
+
+```bash
+# any agent
+npx skills add centrifugal/skills
+# or, without Node.js
+curl -fsSL https://raw.githubusercontent.com/centrifugal/skills/main/install.sh | sh
+```
+
+In Claude Code you can also install it as a plugin: `/plugin marketplace add centrifugal/skills`, then `/plugin install centrifugo@centrifugal`.
+
 ## Framework integrations
 
 There are some community-driven projects that provide integration with backend frameworks for more native experience. For frontend tools built on top of client SDKs see the [client SDKs](../transports/client_sdk.md#list-of-client-sdks) page.

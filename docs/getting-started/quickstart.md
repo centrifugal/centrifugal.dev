@@ -8,6 +8,12 @@ title: Quickstart tutorial
 
 In this tutorial we'll build a simple browser app where all open tabs receive real-time counter updates via WebSocket. It takes about 5 minutes.
 
+:::tip
+
+Building with a coding agent? Install the [Centrifugo agent skill](https://github.com/centrifugal/skills) so it uses the exact v6 options and SDK APIs.
+
+:::
+
 ## 1. Install and generate config
 
 [Install Centrifugo](installation.md), then generate a config file:

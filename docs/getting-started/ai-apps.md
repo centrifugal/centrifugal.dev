@@ -100,6 +100,8 @@ With the response generated on the backend and watched from several tabs or devi
 - **[Transactional publishing with the PostgreSQL stream broker](/blog/2026/05/24/pg-stream-broker-benefits)** — committing the stored message and the published event in one transaction.
 - **[Chat with the Vercel AI SDK](https://github.com/centrifugal/examples/tree/master/v6/ai-sdk-chat)** — `useChat` over Centrifugo: a response survives reloads, every tab and device of a conversation shows it live, and stop works from any of them. Uses checkpoints and `getState`, with tests against a real Centrifugo.
 
+If a coding agent builds this for you, the [Centrifugo agent skill](https://github.com/centrifugal/skills) gives it the streaming pattern: ordered publishes, history and recovery, and reload on lost continuity.
+
 ## When you don't need Centrifugo
 
 For a single user watching a single generation — no reconnect recovery, no observers, one backend node — streaming straight from the model provider to the browser over SSE is simpler, and you should use that. Centrifugo earns its place once you need resumable streams, fan-out to multiple viewers, transport flexibility, or scale beyond one node.
