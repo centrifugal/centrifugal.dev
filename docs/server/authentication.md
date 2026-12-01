@@ -665,4 +665,4 @@ By default, Centrifugo uses `sub` claim of JWT to extract user ID - this is defi
 
 Custom claim set by `client.token.user_id_claim` must follow the following regexp at this point: `^[a-zA-Z_]+$`.
 
-Setting alternative user id claim also affects subscription tokens, like any other token options. To use different config for subscription tokens Centrifugo provides [separate_subscription_token_config](./channel_token_auth.md#separate-subscription-token-config) option.
+Setting alternative user id claim also affects subscription tokens, like any other token options. To use different config for subscription tokens Centrifugo provides the [client.subscription_token](./channel_token_auth.md#separate-subscription-token-config) section.

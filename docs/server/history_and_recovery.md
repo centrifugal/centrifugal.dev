@@ -85,7 +85,7 @@ The common thread: Centrifugo never delivers a *partial* recovery. If it can't p
 
 Recovery handles the reconnect. Its sibling, **positioning**, handles the subtler case where a client *stays connected* but quietly falls behind — PUB/SUB brokers deliver at-most-once, so a message can be dropped without the connection noticing.
 
-With [`force_positioning`](./channels.md#force_positioning) on, Centrifugo periodically checks each client's position against the stream top. If it detects a client can no longer be in a valid position (a potential gap), it disconnects with the `insufficient state` code (`3010`) — which is itself a *reconnect* signal, so the SDK comes back and runs the recovery flow above. Enabling recovery turns positioning on automatically, since the two work together: positioning notices the problem, recovery fixes it.
+With [`force_positioning`](./channels.md#force_positioning) on, Centrifugo periodically checks each client's position against the stream top. If it detects a client can no longer be in a valid position (a potential gap), it unsubscribes the subscription with the `insufficient state` code (`2500`) — which is a *resubscribe* signal, so the SDK subscribes again and runs the recovery flow above. A server-side subscription can't be resubscribed by the client, so its connection is disconnected with `3010` and reconnects instead. Enabling recovery turns positioning on automatically, since the two work together: positioning notices the problem, recovery fixes it.
 
 ## Two recovery modes
 
@@ -142,7 +142,7 @@ Everything above maps to a handful of namespace options:
 | [`history_meta_ttl`](./channels.md#history_meta_ttl) | How long the stream's epoch/offset metadata survives |
 | [`history_meta_ttl_initial`](./channels.md#history_meta_ttl_initial) | How long that metadata survives until the channel's first publication |
 | [`force_recovery`](./channels.md#force_recovery) | Make subscriptions recoverable (implies positioning) |
-| [`force_positioning`](./channels.md#force_positioning) | Detect dropped messages on live connections (`3010` on loss) |
+| [`force_positioning`](./channels.md#force_positioning) | Detect dropped messages on live connections (`2500` unsubscribe on loss, `3010` for server-side subscriptions) |
 | [`force_recovery_mode`](./channels.md#force_recovery_mode) | `stream` (all messages) or `cache` (latest only) |
 | [`recovery_max_publication_limit`](./channels.md#recovery_max_publication_limit) | Cap on publications recovered in one go, for the namespace (default: `client.recovery_max_publication_limit`, `300`) |
 
@@ -187,7 +187,7 @@ Combining them lets you page through a stream in either direction:
 
 ```
 history(limit: 0, since: null, reverse: false)     // just the current top offset + epoch
-history(limit: -1, since: null, reverse: false)    // from the beginning (up to client.history_max_publication_limit, default 300)
+history(limit: -1, since: null, reverse: false)    // from the beginning (client calls are capped by client.history_max_publication_limit, default 300)
 history(limit: -1, since: null, reverse: true)     // from the end
 history(limit: 10, since: null, reverse: false)    // first 10
 history(limit: 10, since: null, reverse: true)     // last 10, newest first

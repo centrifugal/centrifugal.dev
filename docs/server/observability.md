@@ -839,7 +839,7 @@ In Centrifugo PRO the same flag also authenticates [OpenTelemetry metrics export
 
 ## Logs
 
-Logging may be configured using `log_level` option. It may have the following values:
+Logging may be configured using `log.level` option. It may have the following values:
 
 * `none`
 * `trace`
@@ -850,4 +850,4 @@ Logging may be configured using `log_level` option. It may have the following va
 
 We generally do not recommend anything below info to be used in production.
 
-By default, Centrifugo logs to STDOUT. Usually this is what you need when running servers on modern infrastructures. Logging into file may be configured using `log_file` option.
+By default, Centrifugo writes JSON logs to STDERR (human-readable lines to STDOUT when started from a terminal). Usually this is what you need when running servers on modern infrastructures. Logging into file may be configured using `log.file` option.

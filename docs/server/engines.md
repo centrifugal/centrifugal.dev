@@ -148,7 +148,7 @@ For additional TLS settings see [engine.redis.tls](#engineredistls).
 
 :::info
 
-Note, if you want to use Redis Sentinel or Redis Cluster – then you must use a special scheme for Redis address to explicitly tell Centrifugo the type of Redis setup. See below the details.
+Note, if you want to use Redis Sentinel – then you must use a special scheme for Redis address to tell Centrifugo the type of Redis setup. Redis Cluster is detected automatically. See below the details.
 
 :::
 
@@ -1117,7 +1117,7 @@ Centrifugo automatically manages the required database schema (tables, functions
 | `num_shards` | int | 1 | Number of shards for serialized publishing |
 | `table_prefix` | string | `"cf"` | Namespace prefix for table names (e.g. `cf_controller_messages`) |
 | `poll_interval` | duration | `"50ms"` | Idle poll interval for the outbox worker |
-| `use_notify` | bool | true | Enable LISTEN/NOTIFY for low-latency delivery. See the [`broker.postgres.use_notify` note](#brokerpostgresuse_notify) for connection-pooler caveats |
+| `use_notify` | bool | false | Enable LISTEN/NOTIFY for low-latency delivery. See the [`broker.postgres.use_notify` note](#brokerpostgresuse_notify) for connection-pooler caveats |
 | `notify_dsn` | string | `""` | Separate DSN for the LISTEN connection. Use a direct PostgreSQL URL when `dsn` points at PGBouncer or another pooler incompatible with LISTEN/NOTIFY |
 | `partition_retention_days` | int | 1 | Days to keep old partitions before dropping |
 | `partition_lookahead_days` | int | 2 | Future daily partitions to pre-create |

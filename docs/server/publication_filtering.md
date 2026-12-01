@@ -28,7 +28,7 @@ When combined with channels that publish messages with data tags, publication fi
 ## Implementation notes
 
 - Publication filtering works only with client-side subscriptions at this point.
-- Publication filtering is only supported by `centrifuge-js` for now, [see below the examples](#usage-in-real-time-sdk)
+- Publication filtering is supported by the official real-time SDKs, [see below the examples](#usage-in-real-time-sdk)
 - Publication filtering cannot be used together with [delta compression](./delta_compression.md) – both features serve as alternative approaches for bandwidth optimization and are mutually exclusive in Centrifugo: delta compression is not negotiated for a subscription with a tags filter.
 - It is recommended to avoid the design where a single subscriber to channel can not keep up with all the messages in the channel if filter is not used. Filter should be used as a bandwidth optimization, mostly in scenarios where client already skips some messages received from the channel. Or at least make sure that you don't have scenarios in the app where a subscriber is overwhelmed with messages from the channel – this results into bad UX and disconnections with `slow` reason. Remember – Centrifugo is a client-facing PUB/SUB system, where each channel publication is processed by each subscriber. It's a pattern completely different from "Queue" where large volume of messages in topic may be shared over many consumers thus each consumer only processes a fraction of messages achieving high throughput in terms of a single topic.
 - Publication filtering works seamlessly with Centrifugo's automatic recovery mechanisms: in case of successful recovery, only publications matching the filter are returned during [stream recovery](./history_and_recovery.md#how-recovery-works), and only the latest matching publication is returned when using [cache recovery mode](./cache_recovery.md).
@@ -254,7 +254,7 @@ Now let's see how tags filters may be set in real-time SDK. Don't forget that us
 
 :::info
 
-At this moment only `centrifuge-js` SDK supports tags filter.
+The examples below use `centrifuge-js`. Other official SDKs expose the same filter as a subscription option (see the [SDK feature matrix](../transports/client_sdk.md)).
 
 :::
 

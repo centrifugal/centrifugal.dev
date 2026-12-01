@@ -54,7 +54,7 @@ Once presence enabled, you can retrieve the presence information on the client s
 To do this you need to [give the client permission to call presence](./channel_permissions.md#presence-permission-model). Once done, presence may be retrieved from the subscription: 
 
 ```javascript
-const resp = await subscription.presence(channel);
+const resp = await subscription.presence();
 ```
 
 It's also available on the top-level of the client (for example, if you need to call presence for server-side subscription):
@@ -68,7 +68,7 @@ If the permission check has passed successfully – both methods will return an 
 Also, `presenceStats` method is available:
 
 ```javascript
-const resp = await subscription.presenceStats(channel);
+const resp = await subscription.presenceStats();
 ```
 
 ## Connection and channel custom info
