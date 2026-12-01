@@ -78,6 +78,12 @@ This shifts Centrifugo from a transport layer into a **real-time state synchroni
 
 In this tutorial we'll build a simple browser app where all open tabs receive real-time counter updates via WebSocket. It takes about 5 minutes.
 
+:::tip
+
+Building with a coding agent? Install the [Centrifugo agent skill](https://github.com/centrifugal/skills) so it uses the exact v6 options and SDK APIs.
+
+:::
+
 ## 1. Install and generate config
 
 [Install Centrifugo](installation.md), then generate a config file:
@@ -604,6 +610,8 @@ With the response generated on the backend and watched from several tabs or devi
 - **[Transactional publishing with the PostgreSQL stream broker](/blog/2026/05/24/pg-stream-broker-benefits)** — committing the stored message and the published event in one transaction.
 - **[Chat with the Vercel AI SDK](https://github.com/centrifugal/examples/tree/master/v6/ai-sdk-chat)** — `useChat` over Centrifugo: a response survives reloads, every tab and device of a conversation shows it live, and stop works from any of them. Uses checkpoints and `getState`, with tests against a real Centrifugo.
 
+If a coding agent builds this for you, the [Centrifugo agent skill](https://github.com/centrifugal/skills) gives it the streaming pattern: ordered publishes, history and recovery, and reload on lost continuity.
+
 ## When you don't need Centrifugo
 
 For a single user watching a single generation — no reconnect recovery, no observers, one backend node — streaming straight from the model provider to the browser over SSE is simpler, and you should use that. Centrifugo earns its place once you need resumable streams, fan-out to multiple viewers, transport flexibility, or scale beyond one node.
@@ -722,6 +730,19 @@ Many Centrifugo features should be re-implemented when using Centrifuge - like t
 Many things said in the Centrifugo doc can be considered as extra documentation for the Centrifuge library (for example, parts about infrastructure tuning or transport description). But not all of them.
 
 :::
+
+## Agent skill for coding agents
+
+[Centrifugal agent skills](https://github.com/centrifugal/skills) help coding agents (Claude Code, Codex, Cursor, GitHub Copilot, Gemini CLI and others reading `SKILL.md`) build, configure and debug apps with Centrifugo. The `centrifugo` skill covers v6 configuration, channels and permissions, authentication and proxies, client SDKs and server SDKs, Centrifugo PRO features, and a probe for debugging a running server. It is checked against released Centrifugo and SDK versions.
+
+```bash
+# any agent
+npx skills add centrifugal/skills
+# or, without Node.js
+curl -fsSL https://raw.githubusercontent.com/centrifugal/skills/main/install.sh | sh
+```
+
+In Claude Code you can also install it as a plugin: `/plugin marketplace add centrifugal/skills`, then `/plugin install centrifugo@centrifugal`.
 
 ## Framework integrations
 

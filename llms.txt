@@ -6,6 +6,7 @@ Typical usage: your application backend publishes events to channels via the Cen
 
 ## Instructions for coding agents
 
+- For exact v6 option names, SDK APIs, idiomatic patterns and common traps, use the Centrifugo agent skill: `npx skills add centrifugal/skills`, or see https://github.com/centrifugal/skills.
 - To call the server API from a backend, use the official server SDK for its language rather than raw HTTP: gocent (Go), pycent (Python, package `cent`), jscent (JavaScript/TypeScript), phpcent (PHP), rubycent (Ruby, gem `cent`), rustcent (Rust, crate `cent`), csharpcent (.NET, package `Centrifugal.Cent`). They handle retries, partial broadcast failures, timeouts, tokens and proxy answers.
 - Server SDKs don't receive publications. To connect and subscribe in real time - from a browser, an app, or a backend process - use a client SDK (centrifuge-js, centrifuge-go, centrifuge-python and the others): pycent publishes, centrifuge-python subscribes.
 - Retry a publication only with the same `idempotency_key` on every attempt: an error does not mean nothing was published. Never retry a failed broadcast as a whole; use the SDK's broadcast retry, which resends only to the channels which failed.
@@ -23,7 +24,7 @@ Typical usage: your application backend publishes events to channels via the Cen
 - [Installation](https://centrifugal.dev/docs/getting-started/installation): install via Docker, binaries, packages, or Kubernetes.
 - [Integration](https://centrifugal.dev/docs/getting-started/integration): how to integrate Centrifugo with your application backend.
 - [Comparing with others](https://centrifugal.dev/docs/getting-started/comparisons): Centrifugo vs your own WebSocket server, Socket.io, Pusher/Ably/PubNub, Redis, Kafka, Nats.
-- [Real-time for AI apps](https://centrifugal.dev/docs/getting-started/ai-apps): streaming LLM responses and other AI real-time patterns.
+- [Real-time for AI apps](https://centrifugal.dev/docs/getting-started/ai_apps): streaming LLM responses and other AI real-time patterns.
 - [Ecosystem](https://centrifugal.dev/docs/getting-started/ecosystem): SDKs, backend framework integrations, and community tools.
 
 ## Transports and client SDKs
