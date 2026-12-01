@@ -66,7 +66,7 @@ Address to bind uni GRPC to.
 
 ### `uni_grpc.max_receive_message_size`
 
-Default: `65536` (64KB)
+Default: `0` – uses the gRPC default (4MB)
 
 Maximum allowed size of a first connect message received from GRPC connection in bytes.
 

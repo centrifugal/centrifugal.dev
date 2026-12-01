@@ -70,7 +70,7 @@ Token revocation features (both revocation by token ID and user token invalidati
 
 ### revoke_token
 
-Allows revoking individual tokens. For example, this may be useful when token leakage has been detected and you want to revoke access for a particular token. BTW, Centrifugo PRO provides a `user_connections` API which has information about tokens for active user connections (if set in JWT).
+Allows revoking individual tokens. For example, this may be useful when token leakage has been detected and you want to revoke access for a particular token. BTW, Centrifugo PRO provides a [connections](./connections.md) API which has information about tokens for active user connections (if set in JWT).
 
 :::caution
 

@@ -749,7 +749,7 @@ await sub.remove('mykey');
 
 | Option | Default | Description |
 |--------|---------|-------------|
-| `limit` | `100` | Page size for state/stream pagination |
+| `pageSize` | `0` (server default) | Page size for state/stream pagination |
 | `unrecoverableStrategy` | `"from_scratch"` | `"from_scratch"` or `"fatal"` — handle unrecoverable position errors |
 | `delta` | | Set to `"fossil"` to enable delta compression (applied per-key — deltas are computed between successive values of the same key, not across the entire map) |
 

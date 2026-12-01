@@ -109,7 +109,8 @@ class ClientDelegate : NSObject, CentrifugeClientDelegate {
 
 let config = CentrifugeClientConfig()
 let endpoint = "ws://localhost:8000/connection/websocket"
-let client = CentrifugeClient(endpoint: endpoint, config: config, delegate: ClientDelegate())
+let clientDelegate = ClientDelegate() // the client holds its delegate weakly: keep a reference
+let client = CentrifugeClient(endpoint: endpoint, config: config, delegate: clientDelegate)
 client.connect()
 ```
 
@@ -159,7 +160,7 @@ client.OnDisconnected(func(e centrifuge.DisconnectedEvent) {
     log.Printf("Disconnected: %d (%s)", e.Code, e.Reason)
 })
 
-_ = client.connect()
+_ = client.Connect()
 ```
 
 </TabItem>
@@ -266,7 +267,7 @@ async function getToken() {
         if (res.status === 403) {
             // Return special error to not proceed with token refreshes,
             // client will be disconnected.
-            throw new Centrifuge.UnauthorizedError();
+            throw new Centrifuge.UnauthorizedError('unauthorized');
         }
         // Any other error thrown will result into token refresh re-attempts.
         throw new Error(`Unexpected status code ${res.status}`);
@@ -383,8 +384,10 @@ class SubscriptionDelegate : NSObject, CentrifugeSubscriptionDelegate {
     }
 }
 
+let subscriptionDelegate = SubscriptionDelegate() // held weakly too: keep a reference
+
 do {
-    sub = try self.client?.newSubscription(channel: "example", delegate: SubscriptionDelegate())
+    sub = try self.client?.newSubscription(channel: "example", delegate: subscriptionDelegate)
     sub!.subscribe()
 } catch {
     print("Can not create subscription: \(error)")
@@ -584,7 +587,8 @@ class ClientDelegate : NSObject, CentrifugeClientDelegate {}
 
 let config = CentrifugeClientConfig()
 let endpoint = "ws://localhost:8000/connection/websocket"
-let client = CentrifugeClient(endpoint: endpoint, config: config, delegate: ClientDelegate())
+let clientDelegate = ClientDelegate() // the client holds its delegate weakly: keep a reference
+let client = CentrifugeClient(endpoint: endpoint, config: config, delegate: clientDelegate)
 
 class SubscriptionDelegate : NSObject, CentrifugeSubscriptionDelegate {
     func onPublication(_ s: CentrifugeSubscription, _ e: CentrifugePublicationEvent) {
@@ -592,8 +596,10 @@ class SubscriptionDelegate : NSObject, CentrifugeSubscriptionDelegate {
     }
 }
 
+let subscriptionDelegate = SubscriptionDelegate() // held weakly too: keep a reference
+
 do {
-    sub = try self.client?.newSubscription(channel: "example", delegate: SubscriptionDelegate())
+    sub = try self.client?.newSubscription(channel: "example", delegate: subscriptionDelegate)
     sub!.subscribe()
 } catch {
     print("Can not create subscription: \(error)")
@@ -741,8 +747,8 @@ async function getToken(ctx) {
     if (!res.ok) {
         if (res.status === 403) {
             // Return special error to not proceed with token refreshes,
-            // client will be disconnected.
-            throw new Centrifuge.UnauthorizedError();
+            // the subscription will be unsubscribed.
+            throw new Centrifuge.UnauthorizedError('unauthorized');
         }
         // Any other error thrown will result into token refresh re-attempts.
         throw new Error(`Unexpected status code ${res.status}`);
@@ -882,7 +888,7 @@ SDK provides a method to call publication history inside a channel (only for cha
 Get stream current top position:
 
 ```javascript
-const resp = await subscription.history();
+const resp = await subscription.history({limit: 0});
 console.log(resp.offset);
 console.log(resp.epoch);
 ```

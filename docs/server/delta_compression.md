@@ -73,7 +73,7 @@ If you want to use delta compression without history, positioning and recovery o
 
 :::
 
-If all conditions are met – the subscriber will negotiate compression with the server. If the SDK does not support delta compression – it can still subscribe to the channel, but will receive publications with the full payload. To let Centrifugo know that delta compression must be used for a particular publication, some configuration is required for the publisher as well. We will describe it shortly.
+Delta compression is negotiated (the subscribe reply confirms it) when the type is allowed in the namespace and no tags filter is used, but publications come as deltas only when all the conditions above are met – otherwise they carry the full payload. If the SDK does not support delta compression – it can still subscribe to the channel, but will receive publications with the full payload. To let Centrifugo know that delta compression must be used for a particular publication, some configuration is required for the publisher as well. We will describe it shortly.
 
 ### Use delta when publishing
 

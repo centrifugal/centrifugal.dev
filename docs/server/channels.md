@@ -91,7 +91,7 @@ Centrifugo allows configuring a list of channel namespaces. Namespaces are optio
 
 A namespace is a container for options applied to channels that start with the namespace name + `:` separator. For example, if you define a namespace named `personal` in the configuration, all channels starting with `personal:` (such as `personal:1` or `personal:2`) will inherit the options defined for the `personal` namespace. This gives you great control over channel behavior, allowing you to set different options for various real-time features in your application.
 
-Namespace has a name, and can contain all the [channel options](#channel-options). Namespace `name` is required to be set. Name of namespace must be unique, must consist of letters, numbers, underscores, or hyphens and be at least 2 symbols in length i.e. satisfy regexp `^[-a-zA-Z0-9_]{2,}$`.
+Namespace has a name, and can contain all the [channel options](#channel-options). Namespace `name` is required to be set. Name of namespace must be unique, must consist of letters, numbers, underscores, hyphens or dots and be at least 2 symbols in length i.e. satisfy regexp `^[-a-zA-Z0-9_.]{2,}$`.
 
 When you want to use specific namespace options your channel must be prefixed with namespace name and `:` separator: `public:messages`, `gossips:messages` are two channels in `public` and `gossips` namespaces.
 
@@ -373,7 +373,7 @@ Turning this option on effectively makes namespace public – no subscribe permi
 
 ### allow_subscribe_for_anonymous
 
-`allow_subscribe_for_anonymous` (boolean, default `false`) – turn on if anonymous clients (with empty user ID) should be able to subscribe on channels in a namespace.
+`allow_subscribe_for_anonymous` (boolean, default `false`) – turn on if anonymous clients (with empty user ID) should be able to subscribe on channels in a namespace. Works only together with [allow_subscribe_for_client](#allow_subscribe_for_client).
 
 ### allow_publish_for_subscriber
 
@@ -403,7 +403,7 @@ If you still enable this option, consider setting [publication_data_format](#pub
 
 ### allow_publish_for_anonymous
 
-`allow_publish_for_anonymous` (boolean, default `false`) – turn on if anonymous clients should be able to publish into channels in a namespace.
+`allow_publish_for_anonymous` (boolean, default `false`) – turn on if anonymous clients should be able to publish into channels in a namespace. Works only together with [allow_publish_for_client](#allow_publish_for_client) or [allow_publish_for_subscriber](#allow_publish_for_subscriber).
 
 ### allow_history_for_subscriber
 
@@ -415,7 +415,7 @@ If you still enable this option, consider setting [publication_data_format](#pub
 
 ### allow_history_for_anonymous
 
-`allow_history_for_anonymous` (boolean, default `false`) – turn on if anonymous clients should be able to call history from channels in a namespace.
+`allow_history_for_anonymous` (boolean, default `false`) – turn on if anonymous clients should be able to call history from channels in a namespace. Works only together with [allow_history_for_client](#allow_history_for_client) or [allow_history_for_subscriber](#allow_history_for_subscriber).
 
 ### allow_presence_for_subscriber
 
@@ -427,7 +427,7 @@ If you still enable this option, consider setting [publication_data_format](#pub
 
 ### allow_presence_for_anonymous
 
-`allow_presence_for_anonymous` (boolean, default `false`) – turn on if anonymous clients should be able to call presence from channels in a namespace.
+`allow_presence_for_anonymous` (boolean, default `false`) – turn on if anonymous clients should be able to call presence from channels in a namespace. Works only together with [allow_presence_for_client](#allow_presence_for_client) or [allow_presence_for_subscriber](#allow_presence_for_subscriber).
 
 ### allow_user_limited_channels
 
@@ -452,7 +452,7 @@ For example, let's only allow digits after `chat:` for channel names in a `chat`
       {
         "name": "chat",
         "allow_subscribe_for_client": true,
-        "channel_regex": "^[\d+]$"
+        "channel_regex": "^\\d+$"
       }
     ]
   }
