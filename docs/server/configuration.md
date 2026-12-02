@@ -750,6 +750,54 @@ By default, no limit is used.
 
 Note, that at this point `client.connection_rate_limit` does not affect connections coming over GRPC unidirectional transport.
 
+### `client.rate_limit`
+
+Object. Available since Centrifugo v6.11.0.
+
+Limits the rate of commands each connection may send. Off by default.
+
+```json title="config.json"
+{
+  "client": {
+    "rate_limit": {
+      "action": "disconnect",
+      "client_command": {
+        "enabled": true,
+        "total": {
+          "enabled": true,
+          "buckets": [
+            { "interval": "1s", "rate": 100 },
+            { "interval": "1m", "rate": 1200 }
+          ]
+        }
+      }
+    }
+  }
+}
+```
+
+* `client_command.enabled` and `client_command.total.enabled` turn the limit on. Every command of a connection counts against it, except `connect`.
+* `buckets` – the limit is a set of token buckets, and a command must be allowed by all of them: it takes a token from each, or from none when one is empty. A bucket with `rate` R per `interval` holds R tokens, starts full, and refills at R per `interval`. `interval` must be from `1s` to `1h`.
+* `action` – what a command over the limit gets. `reject` (default) answers it with error `111` (too many requests), which SDKs treat as temporary: a refused subscription is retried with backoff. `disconnect` closes the connection with code `3013` (too many requests), and SDKs reconnect. `client_command.total.action` overrides `client.rate_limit.action` for this limit.
+
+Use `disconnect` for protection: a rejected command still costs reading and answering it, so rejecting does not stop a client which floods commands.
+
+Two buckets are needed for that. The short one caps how many commands a connection can send at once, the long one the sustained rate. Every new connection starts with full buckets, so without a short bucket a client could connect, send the whole per-minute allowance at once, disconnect and repeat. Limit how fast clients can open connections too: per IP in a proxy or load balancer in front of Centrifugo, and with `client.connection_rate_limit` and `client.user_connection_limit`.
+
+Sizing:
+
+* Set the short bucket above what a client legitimately sends at once – mostly its subscriptions right after connecting – and the long one above its normal traffic, with headroom. Starting at 5–10 times what you expect is reasonable: a flooding client sends orders of magnitude more.
+* With `disconnect`, a short bucket below a client's burst after connecting makes it reconnect in a loop: it sends the same burst on every connection.
+* Watch `centrifugo_client_num_server_disconnects{code="3013"}` to see connections closed by the limit.
+
+`unsubscribe` and `untrack` are never rejected, as an error reply would leave the client and the server disagreeing about its subscriptions. With `disconnect` they close the connection once the limit is reached, like any other command.
+
+:::tip
+
+Centrifugo PRO extends `client.rate_limit` with limits per command, per channel namespace and per RPC method, per user and cluster-wide in Redis, a limit on errors, dry run to size limits on real traffic, and metrics of every limit. Configuration written for Centrifugo OSS works there unchanged. See [operation rate limits](../pro/rate_limiting.md).
+
+:::
+
 ### `client.concurrency`
 
 Integer. Default: `0`
