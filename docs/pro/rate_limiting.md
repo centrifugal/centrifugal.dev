@@ -592,19 +592,20 @@ For the same reason, `unsubscribe` and `untrack` are not evaluated by the `redis
 Rate limit decisions are exported so you can see whether limits fire, which layer fired, and for which command:
 
 ```
-centrifugo_rate_limit_client_over_limit_count{layer, command, namespace, dry_run}
+centrifugo_rate_limit_client_over_limit_count{layer, command, namespace, action, dry_run}
 ```
 
 * `layer` – `client_command`, `user_command`, `redis_user_command` or `client_error`.
 * `command` – the command that exceeded its bucket (`publish`, `subscribe`, `rpc.my_method`, `error` for `client_error`).
 * `namespace` – the channel namespace, populated only when `prometheus.channel_namespace_resolution` is enabled, empty otherwise. It is the name of a configured namespace (empty for channels without a namespace), or `?` for a channel whose namespace is not configured, so cardinality stays bounded by the number of configured namespaces whatever channel names clients send.
+* `action` – `reject` or `disconnect`: the [action](#reject-or-disconnect) of the limit that was exceeded. In dry run it shows what enforcing the limit would do. Always `disconnect` for `client_error`. Since Centrifugo v6.11.0.
 * `dry_run` – `true` when the layer is in dry run, so hits recorded while sizing a limit are never confused with traffic that was actually rejected.
 
 The counter is incremented only when a bucket denies.
 
 Two readings are worth alerting on:
 
-* Sustained hits with `dry_run="false"` mean traffic is being refused. Check whether the limit matches what your application legitimately does before assuming it is unwanted traffic.
+* Sustained hits with `dry_run="false"` mean traffic is being refused, and with `action="disconnect"` that connections are being closed. Check whether the limit matches what your application legitimately does before assuming it is unwanted traffic.
 * Hits on `command="unsubscribe"` or `command="untrack"` indicate a connection issuing these at an unusual rate. Since these commands are always completed, this is a behavioural signal rather than a record of refused work.
 
 ## Message size and large payloads
@@ -775,6 +776,7 @@ Command limits with the `disconnect` [action](#reject-or-disconnect) close a con
 Changes in Centrifugo v6.11.0:
 
 * **New option `action`** on `client.rate_limit` and on every command limit, see [Reject or disconnect](#reject-or-disconnect). It defaults to `reject`, so existing configurations keep rejecting.
+* **New label `action`** on `centrifugo_rate_limit_client_over_limit_count`, see [Metrics](#metrics). Queries which sum over the other labels keep working; ones which match series by their full label set need `action` added.
 
 Changes in Centrifugo v6.10.0:
 
