@@ -577,7 +577,7 @@ Closing a connection is effective when combined with a limit on how quickly a cl
 
 :::
 
-Size these buckets carefully: a client legitimately switching channels quickly should not go over them. Run with `dry_run: true` first and watch the metric. Only the per-connection layer counts these commands as errors: going over a `user_command` bucket with the `reject` action is only reported in the metric, so one session cannot affect a user's other sessions. An empty `total` bucket does not count as going over: it refuses the commands which can be refused.
+Size these buckets carefully: a client legitimately switching channels quickly should not go over them. Run with `dry_run: true` first and watch the metric. Only the per-connection layer counts these commands as errors: going over a `user_command` bucket with the `reject` action is only reported in the metric, so one session cannot affect a user's other sessions. An empty `total` bucket does not count as going over: it refuses the commands which can be refused. A `total` with the `disconnect` action is the exception: once it is empty, `unsubscribe` and `untrack` disconnect too, so a connection cannot keep sending them past it. A disconnect, unlike a refusal, leaves the client with no subscription state to get wrong.
 
 These buckets are also a useful signal on their own. Configured at a rate no normal client reaches, over-limit hits appear as `centrifugo_rate_limit_client_over_limit_count{command="unsubscribe"}` and indicate a connection behaving abnormally rather than a command being refused.
 
@@ -776,6 +776,7 @@ Command limits with the `disconnect` [action](#reject-or-disconnect) close a con
 Changes in Centrifugo v6.11.0:
 
 * **New option `action`** on `client.rate_limit` and on every command limit, see [Reject or disconnect](#reject-or-disconnect). It defaults to `reject`, so existing configurations keep rejecting.
+* With a `total` set to `disconnect`, `unsubscribe` and `untrack` disconnect once it is empty, see [Commands that are counted but never rejected](#commands-that-are-counted-but-never-rejected).
 * **New label `action`** on `centrifugo_rate_limit_client_over_limit_count`, see [Metrics](#metrics). Queries which sum over the other labels keep working; ones which match series by their full label set need `action` added.
 
 Changes in Centrifugo v6.10.0:
