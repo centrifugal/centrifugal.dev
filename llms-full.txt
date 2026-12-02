@@ -1470,7 +1470,8 @@ class ClientDelegate : NSObject, CentrifugeClientDelegate {
 
 let config = CentrifugeClientConfig()
 let endpoint = "ws://localhost:8000/connection/websocket"
-let client = CentrifugeClient(endpoint: endpoint, config: config, delegate: ClientDelegate())
+let clientDelegate = ClientDelegate() // the client holds its delegate weakly: keep a reference
+let client = CentrifugeClient(endpoint: endpoint, config: config, delegate: clientDelegate)
 client.connect()
 ```
 
@@ -1520,7 +1521,7 @@ client.OnDisconnected(func(e centrifuge.DisconnectedEvent) {
     log.Printf("Disconnected: %d (%s)", e.Code, e.Reason)
 })
 
-_ = client.connect()
+_ = client.Connect()
 ```
 
 </TabItem>
@@ -1627,7 +1628,7 @@ async function getToken() {
         if (res.status === 403) {
             // Return special error to not proceed with token refreshes,
             // client will be disconnected.
-            throw new Centrifuge.UnauthorizedError();
+            throw new Centrifuge.UnauthorizedError('unauthorized');
         }
         // Any other error thrown will result into token refresh re-attempts.
         throw new Error(`Unexpected status code ${res.status}`);
@@ -1744,8 +1745,10 @@ class SubscriptionDelegate : NSObject, CentrifugeSubscriptionDelegate {
     }
 }
 
+let subscriptionDelegate = SubscriptionDelegate() // held weakly too: keep a reference
+
 do {
-    sub = try self.client?.newSubscription(channel: "example", delegate: SubscriptionDelegate())
+    sub = try self.client?.newSubscription(channel: "example", delegate: subscriptionDelegate)
     sub!.subscribe()
 } catch {
     print("Can not create subscription: \(error)")
@@ -1945,7 +1948,8 @@ class ClientDelegate : NSObject, CentrifugeClientDelegate {}
 
 let config = CentrifugeClientConfig()
 let endpoint = "ws://localhost:8000/connection/websocket"
-let client = CentrifugeClient(endpoint: endpoint, config: config, delegate: ClientDelegate())
+let clientDelegate = ClientDelegate() // the client holds its delegate weakly: keep a reference
+let client = CentrifugeClient(endpoint: endpoint, config: config, delegate: clientDelegate)
 
 class SubscriptionDelegate : NSObject, CentrifugeSubscriptionDelegate {
     func onPublication(_ s: CentrifugeSubscription, _ e: CentrifugePublicationEvent) {
@@ -1953,8 +1957,10 @@ class SubscriptionDelegate : NSObject, CentrifugeSubscriptionDelegate {
     }
 }
 
+let subscriptionDelegate = SubscriptionDelegate() // held weakly too: keep a reference
+
 do {
-    sub = try self.client?.newSubscription(channel: "example", delegate: SubscriptionDelegate())
+    sub = try self.client?.newSubscription(channel: "example", delegate: subscriptionDelegate)
     sub!.subscribe()
 } catch {
     print("Can not create subscription: \(error)")
@@ -2102,8 +2108,8 @@ async function getToken(ctx) {
     if (!res.ok) {
         if (res.status === 403) {
             // Return special error to not proceed with token refreshes,
-            // client will be disconnected.
-            throw new Centrifuge.UnauthorizedError();
+            // the subscription will be unsubscribed.
+            throw new Centrifuge.UnauthorizedError('unauthorized');
         }
         // Any other error thrown will result into token refresh re-attempts.
         throw new Error(`Unexpected status code ${res.status}`);
@@ -2243,7 +2249,7 @@ SDK provides a method to call publication history inside a channel (only for cha
 Get stream current top position:
 
 ```javascript
-const resp = await subscription.history();
+const resp = await subscription.history({limit: 0});
 console.log(resp.offset);
 console.log(resp.epoch);
 ```
@@ -3260,7 +3266,7 @@ Address to bind uni GRPC to.
 
 ### `uni_grpc.max_receive_message_size`
 
-Default: `65536` (64KB)
+Default: `0` – uses the gRPC default (4MB)
 
 Maximum allowed size of a first connect message received from GRPC connection in bytes.
 
@@ -4839,7 +4845,7 @@ By default, Centrifugo uses `sub` claim of JWT to extract user ID - this is defi
 
 Custom claim set by `client.token.user_id_claim` must follow the following regexp at this point: `^[a-zA-Z_]+$`.
 
-Setting alternative user id claim also affects subscription tokens, like any other token options. To use different config for subscription tokens Centrifugo provides [separate_subscription_token_config](./channel_token_auth.md#separate-subscription-token-config) option.
+Setting alternative user id claim also affects subscription tokens, like any other token options. To use different config for subscription tokens Centrifugo provides the [client.subscription_token](./channel_token_auth.md#separate-subscription-token-config) section.
 
 ---
 
@@ -5085,7 +5091,7 @@ In the idiomatic Centrifugo use case, data is published to channels from the app
 
 :::
 
-By default, a client's attempt to publish to a channel is rejected with a `103: permission denied` error. A publish is only possible in a namespace with the `stream` subscription type (the default) – channels of [map subscriptions](./map_subscriptions.md) are published into with a map publish, which has its own `map.*` permission options – otherwise it's rejected with `103: permission denied`. Publication data must first pass the validation configured for the namespace (such as [publication_data_format](./channels.md#publication_data_format)) – otherwise the publish is rejected with `400: bad request`. Then Centrifugo evaluates the following **in order**, first match wins:
+By default, a client's attempt to publish to a channel is rejected with a `103: permission denied` error. A publish is only possible in a namespace with the `stream` subscription type (the default) – channels of [map subscriptions](./map_subscriptions.md) are published into with a map publish, which has its own `map.*` permission options – otherwise it's rejected with `103: permission denied`. Publication data must first pass the validation configured for the namespace (such as [publication_data_format](./channels.md#publication_data_format)) – otherwise the publish is rejected with `107: bad request`. Then Centrifugo evaluates the following **in order**, first match wins:
 
 1. **Publish proxy** — if `publish_proxy_enabled`, the proxy **takes precedence over everything else**. The built-in `allow_publish_*` flags and token capabilities are not consulted; the proxy response alone decides.
 2. **Subscribe stream proxy** — in a namespace with a subscribe stream proxy, a client can only publish into a bidirectional stream it has open in the channel. Otherwise the publish is rejected with `108: not available`, and nothing below is consulted.
@@ -5600,7 +5606,7 @@ Centrifugo allows configuring a list of channel namespaces. Namespaces are optio
 
 A namespace is a container for options applied to channels that start with the namespace name + `:` separator. For example, if you define a namespace named `personal` in the configuration, all channels starting with `personal:` (such as `personal:1` or `personal:2`) will inherit the options defined for the `personal` namespace. This gives you great control over channel behavior, allowing you to set different options for various real-time features in your application.
 
-Namespace has a name, and can contain all the [channel options](#channel-options). Namespace `name` is required to be set. Name of namespace must be unique, must consist of letters, numbers, underscores, or hyphens and be at least 2 symbols in length i.e. satisfy regexp `^[-a-zA-Z0-9_]{2,}$`.
+Namespace has a name, and can contain all the [channel options](#channel-options). Namespace `name` is required to be set. Name of namespace must be unique, must consist of letters, numbers, underscores, hyphens or dots and be at least 2 symbols in length i.e. satisfy regexp `^[-a-zA-Z0-9_.]{2,}$`.
 
 When you want to use specific namespace options your channel must be prefixed with namespace name and `:` separator: `public:messages`, `gossips:messages` are two channels in `public` and `gossips` namespaces.
 
@@ -5881,7 +5887,7 @@ Turning this option on effectively makes namespace public – no subscribe permi
 
 ### allow_subscribe_for_anonymous
 
-`allow_subscribe_for_anonymous` (boolean, default `false`) – turn on if anonymous clients (with empty user ID) should be able to subscribe on channels in a namespace.
+`allow_subscribe_for_anonymous` (boolean, default `false`) – turn on if anonymous clients (with empty user ID) should be able to subscribe on channels in a namespace. Works only together with [allow_subscribe_for_client](#allow_subscribe_for_client).
 
 ### allow_publish_for_subscriber
 
@@ -5911,7 +5917,7 @@ If you still enable this option, consider setting [publication_data_format](#pub
 
 ### allow_publish_for_anonymous
 
-`allow_publish_for_anonymous` (boolean, default `false`) – turn on if anonymous clients should be able to publish into channels in a namespace.
+`allow_publish_for_anonymous` (boolean, default `false`) – turn on if anonymous clients should be able to publish into channels in a namespace. Works only together with [allow_publish_for_client](#allow_publish_for_client) or [allow_publish_for_subscriber](#allow_publish_for_subscriber).
 
 ### allow_history_for_subscriber
 
@@ -5923,7 +5929,7 @@ If you still enable this option, consider setting [publication_data_format](#pub
 
 ### allow_history_for_anonymous
 
-`allow_history_for_anonymous` (boolean, default `false`) – turn on if anonymous clients should be able to call history from channels in a namespace.
+`allow_history_for_anonymous` (boolean, default `false`) – turn on if anonymous clients should be able to call history from channels in a namespace. Works only together with [allow_history_for_client](#allow_history_for_client) or [allow_history_for_subscriber](#allow_history_for_subscriber).
 
 ### allow_presence_for_subscriber
 
@@ -5935,7 +5941,7 @@ If you still enable this option, consider setting [publication_data_format](#pub
 
 ### allow_presence_for_anonymous
 
-`allow_presence_for_anonymous` (boolean, default `false`) – turn on if anonymous clients should be able to call presence from channels in a namespace.
+`allow_presence_for_anonymous` (boolean, default `false`) – turn on if anonymous clients should be able to call presence from channels in a namespace. Works only together with [allow_presence_for_client](#allow_presence_for_client) or [allow_presence_for_subscriber](#allow_presence_for_subscriber).
 
 ### allow_user_limited_channels
 
@@ -5960,7 +5966,7 @@ For example, let's only allow digits after `chat:` for channel names in a `chat`
       {
         "name": "chat",
         "allow_subscribe_for_client": true,
-        "channel_regex": "^[\d+]$"
+        "channel_regex": "^\\d+$"
       }
     ]
   }
@@ -9716,7 +9722,7 @@ If you want to use delta compression without history, positioning and recovery o
 
 :::
 
-If all conditions are met – the subscriber will negotiate compression with the server. If the SDK does not support delta compression – it can still subscribe to the channel, but will receive publications with the full payload. To let Centrifugo know that delta compression must be used for a particular publication, some configuration is required for the publisher as well. We will describe it shortly.
+Delta compression is negotiated (the subscribe reply confirms it) when the type is allowed in the namespace and no tags filter is used, but publications come as deltas only when all the conditions above are met – otherwise they carry the full payload. If the SDK does not support delta compression – it can still subscribe to the channel, but will receive publications with the full payload. To let Centrifugo know that delta compression must be used for a particular publication, some configuration is required for the publisher as well. We will describe it shortly.
 
 ### Use delta when publishing
 
@@ -9910,7 +9916,7 @@ For additional TLS settings see [engine.redis.tls](#engineredistls).
 
 :::info
 
-Note, if you want to use Redis Sentinel or Redis Cluster – then you must use a special scheme for Redis address to explicitly tell Centrifugo the type of Redis setup. See below the details.
+Note, if you want to use Redis Sentinel – then you must use a special scheme for Redis address to tell Centrifugo the type of Redis setup. Redis Cluster is detected automatically. See below the details.
 
 :::
 
@@ -10879,7 +10885,7 @@ Centrifugo automatically manages the required database schema (tables, functions
 | `num_shards` | int | 1 | Number of shards for serialized publishing |
 | `table_prefix` | string | `"cf"` | Namespace prefix for table names (e.g. `cf_controller_messages`) |
 | `poll_interval` | duration | `"50ms"` | Idle poll interval for the outbox worker |
-| `use_notify` | bool | true | Enable LISTEN/NOTIFY for low-latency delivery. See the [`broker.postgres.use_notify` note](#brokerpostgresuse_notify) for connection-pooler caveats |
+| `use_notify` | bool | false | Enable LISTEN/NOTIFY for low-latency delivery. See the [`broker.postgres.use_notify` note](#brokerpostgresuse_notify) for connection-pooler caveats |
 | `notify_dsn` | string | `""` | Separate DSN for the LISTEN connection. Use a direct PostgreSQL URL when `dsn` points at PGBouncer or another pooler incompatible with LISTEN/NOTIFY |
 | `partition_retention_days` | int | 1 | Days to keep old partitions before dropping |
 | `partition_lookahead_days` | int | 2 | Future daily partitions to pre-create |
@@ -11064,7 +11070,7 @@ The common thread: Centrifugo never delivers a *partial* recovery. If it can't p
 
 Recovery handles the reconnect. Its sibling, **positioning**, handles the subtler case where a client *stays connected* but quietly falls behind — PUB/SUB brokers deliver at-most-once, so a message can be dropped without the connection noticing.
 
-With [`force_positioning`](./channels.md#force_positioning) on, Centrifugo periodically checks each client's position against the stream top. If it detects a client can no longer be in a valid position (a potential gap), it disconnects with the `insufficient state` code (`3010`) — which is itself a *reconnect* signal, so the SDK comes back and runs the recovery flow above. Enabling recovery turns positioning on automatically, since the two work together: positioning notices the problem, recovery fixes it.
+With [`force_positioning`](./channels.md#force_positioning) on, Centrifugo periodically checks each client's position against the stream top. If it detects a client can no longer be in a valid position (a potential gap), it unsubscribes the subscription with the `insufficient state` code (`2500`) — which is a *resubscribe* signal, so the SDK subscribes again and runs the recovery flow above. A server-side subscription can't be resubscribed by the client, so its connection is disconnected with `3010` and reconnects instead. Enabling recovery turns positioning on automatically, since the two work together: positioning notices the problem, recovery fixes it.
 
 ## Two recovery modes
 
@@ -11121,7 +11127,7 @@ Everything above maps to a handful of namespace options:
 | [`history_meta_ttl`](./channels.md#history_meta_ttl) | How long the stream's epoch/offset metadata survives |
 | [`history_meta_ttl_initial`](./channels.md#history_meta_ttl_initial) | How long that metadata survives until the channel's first publication |
 | [`force_recovery`](./channels.md#force_recovery) | Make subscriptions recoverable (implies positioning) |
-| [`force_positioning`](./channels.md#force_positioning) | Detect dropped messages on live connections (`3010` on loss) |
+| [`force_positioning`](./channels.md#force_positioning) | Detect dropped messages on live connections (`2500` unsubscribe on loss, `3010` for server-side subscriptions) |
 | [`force_recovery_mode`](./channels.md#force_recovery_mode) | `stream` (all messages) or `cache` (latest only) |
 | [`recovery_max_publication_limit`](./channels.md#recovery_max_publication_limit) | Cap on publications recovered in one go, for the namespace (default: `client.recovery_max_publication_limit`, `300`) |
 
@@ -11166,7 +11172,7 @@ Combining them lets you page through a stream in either direction:
 
 ```
 history(limit: 0, since: null, reverse: false)     // just the current top offset + epoch
-history(limit: -1, since: null, reverse: false)    // from the beginning (up to client.history_max_publication_limit, default 300)
+history(limit: -1, since: null, reverse: false)    // from the beginning (client calls are capped by client.history_max_publication_limit, default 300)
 history(limit: -1, since: null, reverse: true)     // from the end
 history(limit: 10, since: null, reverse: false)    // first 10
 history(limit: 10, since: null, reverse: true)     // last 10, newest first
@@ -12434,7 +12440,7 @@ await sub.remove('mykey');
 
 | Option | Default | Description |
 |--------|---------|-------------|
-| `limit` | `100` | Page size for state/stream pagination |
+| `pageSize` | `0` (server default) | Page size for state/stream pagination |
 | `unrecoverableStrategy` | `"from_scratch"` | `"from_scratch"` or `"fatal"` — handle unrecoverable position errors |
 | `delta` | | Set to `"fossil"` to enable delta compression (applied per-key — deltas are computed between successive values of the same key, not across the entire map) |
 
@@ -13473,7 +13479,7 @@ In Centrifugo PRO the same flag also authenticates [OpenTelemetry metrics export
 
 ## Logs
 
-Logging may be configured using `log_level` option. It may have the following values:
+Logging may be configured using `log.level` option. It may have the following values:
 
 * `none`
 * `trace`
@@ -13484,7 +13490,7 @@ Logging may be configured using `log_level` option. It may have the following va
 
 We generally do not recommend anything below info to be used in production.
 
-By default, Centrifugo logs to STDOUT. Usually this is what you need when running servers on modern infrastructures. Logging into file may be configured using `log_file` option.
+By default, Centrifugo writes JSON logs to STDERR (human-readable lines to STDOUT when started from a terminal). Usually this is what you need when running servers on modern infrastructures. Logging into file may be configured using `log.file` option.
 
 ---
 
@@ -13540,7 +13546,7 @@ Once presence enabled, you can retrieve the presence information on the client s
 To do this you need to [give the client permission to call presence](./channel_permissions.md#presence-permission-model). Once done, presence may be retrieved from the subscription: 
 
 ```javascript
-const resp = await subscription.presence(channel);
+const resp = await subscription.presence();
 ```
 
 It's also available on the top-level of the client (for example, if you need to call presence for server-side subscription):
@@ -13554,7 +13560,7 @@ If the permission check has passed successfully – both methods will return an 
 Also, `presenceStats` method is available:
 
 ```javascript
-const resp = await subscription.presenceStats(channel);
+const resp = await subscription.presenceStats();
 ```
 
 ## Connection and channel custom info
@@ -15491,7 +15497,7 @@ When combined with channels that publish messages with data tags, publication fi
 ## Implementation notes
 
 - Publication filtering works only with client-side subscriptions at this point.
-- Publication filtering is only supported by `centrifuge-js` for now, [see below the examples](#usage-in-real-time-sdk)
+- Publication filtering is supported by the official real-time SDKs, [see below the examples](#usage-in-real-time-sdk)
 - Publication filtering cannot be used together with [delta compression](./delta_compression.md) – both features serve as alternative approaches for bandwidth optimization and are mutually exclusive in Centrifugo: delta compression is not negotiated for a subscription with a tags filter.
 - It is recommended to avoid the design where a single subscriber to channel can not keep up with all the messages in the channel if filter is not used. Filter should be used as a bandwidth optimization, mostly in scenarios where client already skips some messages received from the channel. Or at least make sure that you don't have scenarios in the app where a subscriber is overwhelmed with messages from the channel – this results into bad UX and disconnections with `slow` reason. Remember – Centrifugo is a client-facing PUB/SUB system, where each channel publication is processed by each subscriber. It's a pattern completely different from "Queue" where large volume of messages in topic may be shared over many consumers thus each consumer only processes a fraction of messages achieving high throughput in terms of a single topic.
 - Publication filtering works seamlessly with Centrifugo's automatic recovery mechanisms: in case of successful recovery, only publications matching the filter are returned during [stream recovery](./history_and_recovery.md#how-recovery-works), and only the latest matching publication is returned when using [cache recovery mode](./cache_recovery.md).
@@ -15716,7 +15722,7 @@ Now let's see how tags filters may be set in real-time SDK. Don't forget that us
 
 :::info
 
-At this moment only `centrifuge-js` SDK supports tags filter.
+The examples below use `centrifuge-js`. Other official SDKs expose the same filter as a subscription option (see the [SDK feature matrix](../transports/client_sdk.md)).
 
 :::
 
@@ -16042,7 +16048,7 @@ Since v6.9.7, Centrifugo PRO sends the publications of a broadcast to the broker
 | `skip_history`    | `bool`              | no       | Skip adding publications to channels' history for this request. Can't be used in channels with [delta compression](./delta_compression.md)                                                                                                                                                                                                                                                                                                                                                               |
 | `tags`            | `map[string]string` | no       | Publication tags - map with arbitrary string keys and values which is attached to publication and will be delivered to clients                                                                                                                                                                                                                                                                                               |
 | `b64data`         | `string`            | no       | Custom binary data to publish into a channel encoded to base64 so it's possible to use HTTP API to send binary to clients. Centrifugo will decode it from base64 before publishing. In case of GRPC you can publish binary using `data` field.                                                                                                                                                                               |
-| `idempotency_key` | `string`            | no       | Optional idempotency key to drop duplicate publications upon retries. It acts per channel. Centrifugo currently keeps the cache of idempotent publish results during 5 minutes window.                                                                                                                                                                                                                                       |
+| `idempotency_key` | `string`            | no       | Optional idempotency key to drop duplicate publications upon retries. It acts per channel. Centrifugo currently keeps the cache of idempotent publish results during 5 minutes window. The NATS broker ignores it, as for publish.                                                                                                                                                                                                                                     |
 | `delta`           | `boolean`           | no       | When set to true tells Centrifugo to construct delta update if possible when broadcasting message to subscribers.                                                                                                                                                                                                                                                                                                            |
 | `version`         | `integer`           | no       | When >0 gives Centrifugo a tip about the version of real-time document being sent, Centrifugo will check the version and ignore publications with versions less or equal than already seen. **Checking version only works in channels with history enabled** and mostly useful when publications in channel contain the entire state, so skipping intermediate publications is safe and beneficial. New in Centrifugo v6.2.0 |
 | `version_epoch`   | `string`            | no       | When set tells Centrifugo the epoch of version. When it changes – it tells Centrifugo that version has another epoch and even if it is less than previous - Centrifugo will accept the publication.                                                                                                                                                                                                                          |
@@ -21958,7 +21964,7 @@ Token revocation features (both revocation by token ID and user token invalidati
 
 ### revoke_token
 
-Allows revoking individual tokens. For example, this may be useful when token leakage has been detected and you want to revoke access for a particular token. BTW, Centrifugo PRO provides a `user_connections` API which has information about tokens for active user connections (if set in JWT).
+Allows revoking individual tokens. For example, this may be useful when token leakage has been detected and you want to revoke access for a particular token. BTW, Centrifugo PRO provides a [connections](./connections.md) API which has information about tokens for active user connections (if set in JWT).
 
 :::caution
 
