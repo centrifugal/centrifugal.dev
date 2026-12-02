@@ -87,7 +87,7 @@ It is not a fixed window. `{"interval": "2m", "rate": 1200}` does not mean "1200
 
 The second shape is what `subscribe` usually needs: a client reconnecting resubscribes to all its channels at once, often in a single frame, but has no reason to keep subscribing at that rate afterwards. A bucket which allows the burst a reconnect needs and a low rate after it fits that, where `{"interval": "1s", "rate": 10}` would refuse the reconnect of a client on more than 10 channels.
 
-Several buckets in one limit must all allow a command, so they combine. `[{"interval": "1s", "rate": 50}, {"interval": "1h", "rate": 5000}]` allows up to 50 at once and 50 per second, until the hourly bucket's 5000 tokens are spent – from then on its refill holds the connection to 5000 per hour, about 1.4 per second. Keep in mind that the smallest bucket bounds the burst: with a `{"interval": "1s", "rate": 50}` bucket in the list, no more than 50 commands pass at once, whatever the other buckets allow.
+Several buckets in one limit must all allow a command, so they combine. A command takes a token from each of them or, when one is empty, from none: a refused command uses up nothing. `[{"interval": "1s", "rate": 50}, {"interval": "1h", "rate": 5000}]` allows up to 50 at once and 50 per second, until the hourly bucket's 5000 tokens are spent – from then on its refill holds the connection to 5000 per hour, about 1.4 per second. Keep in mind that the smallest bucket bounds the burst: with a `{"interval": "1s", "rate": 50}` bucket in the list, no more than 50 commands pass at once, whatever the other buckets allow.
 
 ## Protection layers
 
@@ -769,7 +769,7 @@ The configuration on error limits per connection may look like this:
 
 If a client will have more than 20 protocol errors per 5 second – it will be disconnected. Besides error replies, an `unsubscribe` or `untrack` over its `client_command` bucket counts as an error too, see [Disconnecting a client that exceeds them](#disconnecting-a-client-that-exceeds-them).
 
-Command limits with the `disconnect` [action](#reject-or-disconnect) close a connection on the first command over them, without going through error replies. `client_error` remains useful alongside them: it catches errors from other sources, and clients which keep running into limits which reject. Its buckets do not take an `action` – setting one is a configuration error.
+Command limits with the `disconnect` [action](#reject-or-disconnect) close a connection on the first command over them, without going through error replies. `client_error` remains useful alongside them: it catches errors from other sources, and clients which keep running into limits which reject. Its buckets take no `action`: going over them always disconnects.
 
 `client_error` also supports `dry_run`, which reports would-be disconnects to metrics (`layer="client_error"`) without ever disconnecting. Since this limit ends in a disconnect rather than a rejected command, sizing it in dry run first is worth the extra step.
 

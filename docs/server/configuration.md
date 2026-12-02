@@ -777,7 +777,7 @@ Limits the rate of commands each connection may send. Off by default.
 ```
 
 * `client_command.enabled` and `client_command.total.enabled` turn the limit on. Every command of a connection counts against it, except `connect`.
-* `buckets` – the limit is a set of token buckets, and a command must be allowed by all of them. A bucket with `rate` R per `interval` holds R tokens, starts full, and refills at R per `interval`. `interval` must be from `1s` to `1h`.
+* `buckets` – the limit is a set of token buckets, and a command must be allowed by all of them: it takes a token from each, or from none when one is empty. A bucket with `rate` R per `interval` holds R tokens, starts full, and refills at R per `interval`. `interval` must be from `1s` to `1h`.
 * `action` – what a command over the limit gets. `reject` (default) answers it with error `111` (too many requests), which SDKs treat as temporary: a refused subscription is retried with backoff. `disconnect` closes the connection with code `3013` (too many requests), and SDKs reconnect. `client_command.total.action` overrides `client.rate_limit.action` for this limit.
 
 Use `disconnect` for protection: a rejected command still costs reading and answering it, so rejecting does not stop a client which floods commands.
