@@ -787,7 +787,7 @@ Two buckets are needed for that. The short one caps how many commands a connecti
 Sizing:
 
 * Set the short bucket above what a client legitimately sends at once – mostly its subscriptions right after connecting – and the long one above its normal traffic, with headroom. Starting at 5–10 times what you expect is reasonable: a flooding client sends orders of magnitude more.
-* With `disconnect`, a short bucket below a client's burst after connecting makes it reconnect in a loop: it sends the same burst on every connection. If clients need many channels, use [server-side subscriptions](./server_subs.md) – they are part of the connection and send no commands – rather than raising the limit.
+* With `disconnect`, a short bucket below a client's burst after connecting makes it reconnect in a loop: it sends the same burst on every connection.
 * Watch `centrifugo_client_num_server_disconnects{code="3013"}` to see connections closed by the limit.
 
 `unsubscribe` and `untrack` are never rejected, as an error reply would leave the client and the server disagreeing about its subscriptions. With `disconnect` they close the connection once the limit is reached, like any other command.
