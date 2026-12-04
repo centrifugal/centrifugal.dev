@@ -437,11 +437,24 @@ Example response:
 }
 ```
 
+For large channels, presence can be read in pages: set `limit`, then pass the `next_cursor` of each response as `cursor` of the next request, until `next_cursor` is empty:
+
+```bash
+curl --header "X-API-Key: <API_KEY>" \
+  --request POST \
+  --data '{"channel": "chat", "limit": 1000}' \
+  http://localhost:8000/api/presence
+```
+
+Paging works like Redis `SCAN`: a client subscribed during the whole paging is returned at least once, but may be returned on more than one page (deduplicate by client ID). Clients subscribing or unsubscribing while you page may or may not be returned. `limit` is approximate: a page may have more or fewer clients, and small channels come in one page.
+
 #### PresenceRequest
 
 | Field name | Field type | Required | Description                           |
 |------------|------------|----------|---------------------------------------|
 | `channel`  | `string`   | yes      | Name of channel to call presence from |
+| `limit`    | `int`      | no       | Approximate number of clients per page. `0` (default) returns all clients at once, without paging |
+| `cursor`   | `string`   | no       | `next_cursor` of the previous page; empty for the first page. Ignored without `limit` |
 
 #### PresenceResponse
 
@@ -455,6 +468,7 @@ Example response:
 | Field name | Field type              | Required | Description                             |
 |------------|-------------------------|----------|-----------------------------------------|
 | `presence` | `map[string]ClientInfo` | yes      | Map where key is client ID and value is [`ClientInfo`](#clientinfo) |
+| `next_cursor` | `string` | no | Cursor of the next page. Empty on the last page, and when `limit` is not set |
 
 #### ClientInfo
 
