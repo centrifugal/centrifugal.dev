@@ -207,7 +207,12 @@ Keep in mind that join/leave messages can generate a huge number of messages in 
 
 :::
 
-Join/leave messages distributed only with at most once delivery guarantee. 
+Join/leave messages distributed only with at most once delivery guarantee. They are not ordered with publications: a subscriber may get a publication of a client before the client's join, or the client's leave before its last publication.
+
+With [presence](#presence) on, join and leave follow the channel presence: a join is sent when a connection appears in presence, a leave when it disappears. With a Redis engine or presence manager this has some consequences:
+
+* A connection which disappears without unsubscribing (its Centrifugo node crashed or was killed) gets a leave once its presence expires, about [presence_ttl](./engines.md#engineredispresence_ttl) later. By then the client has usually reconnected with a new client ID, so subscribers see its new join before the old connection's leave. If you track members by user ID, count the user's connections rather than removing the user on a leave. There is no such leave in a Redis Cluster.
+* If Redis loses presence data (a restart without persistence, a failover to a replica which missed the latest writes), every connection still subscribed sends a join again on its next presence update, within `client.presence_update_interval`. In a channel with many subscribers this is a burst of messages like a reconnect of all of them.
 
 ### force_push_join_leave
 
