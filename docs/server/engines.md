@@ -174,7 +174,7 @@ Duration, default `"60s"`.
 
 How long presence is considered valid if not confirmed by active client connection.
 
-Must be greater than `client.presence_update_interval` (default `"27s"`): connections confirm their presence once per that interval. Centrifugo refuses to start otherwise. The same applies to `presence_manager.redis.presence_ttl`.
+Keep it greater than `client.presence_update_interval` (default `"27s"`): connections confirm their presence once per that interval, so a shorter TTL lets presence expire between updates, and clients leave and join over and over. Centrifugo logs a warning at start if it is not. The same applies to `presence_manager.redis.presence_ttl`.
 
 ### `engine.redis.presence_hash_field_ttl`
 
