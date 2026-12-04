@@ -202,6 +202,8 @@ This means that enabling sharded PUB/SUB changes the key names Centrifugo uses i
 
 :::
 
+The sharded PUB/SUB options of the engine (`sharded_pub_sub_partitions`, `group_sharded_pub_sub_by_node`, `subscribe_on_replica`, `use_precomputed_partition_tags`) apply to its presence manager too: join and leave messages go over sharded PUB/SUB, and presence keys carry the partition. A separate Redis `presence_manager` takes the same options in its own section. Join and leave use PUB/SUB connections of their own, so a Centrifugo node has twice the PUB/SUB connections of the broker alone; `group_sharded_pub_sub_by_node` keeps both at the number of Redis Cluster nodes. With sharded PUB/SUB, the clients of a Centrifugo node which crashed get leave messages once their presence expires.
+
 Here is how to enable sharded PUB/SUB in Centrifugo PRO:
 
 ```json title="config.json"
