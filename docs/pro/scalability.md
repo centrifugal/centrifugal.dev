@@ -158,7 +158,7 @@ Requires Redis Cluster or Redis Sentinel setup – the replica client can not be
 
 ### Read presence from replica
 
-To read presence information from replica you need to enable `replica_client` in Redis configuration and set `presence_read_from_replica` boolean option. It also requires `presence_hash_field_ttl` to be enabled (Redis 7.4+) – Centrifugo does not start otherwise:
+To read presence information from replica you need to enable `replica_client` in Redis configuration and set `presence_read_from_replica` boolean option. With Redis Cluster it also requires `presence_hash_field_ttl` to be enabled (Redis 7.4+) – Centrifugo does not start otherwise. With Redis Sentinel it works in both presence storage modes:
 
 ```json title="config.json"
 {
