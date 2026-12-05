@@ -58,6 +58,8 @@ Each entry carries `joined_at`, the join time in Unix milliseconds. It is set wh
 
 Ordered presence costs one more Redis sorted set per channel, written when clients subscribe and unsubscribe. It works with the memory, Redis, Nats and Postgres presence managers. With Redis it is not available with `presence_hash_field_ttl`, nor in Redis Cluster without sharded PUB/SUB partitions, and Centrifugo refuses to start with such a config.
 
+Paging and ordering are for your backend, through the server API: that is where we recommend reading the presence of large channels. We don't recommend exposing it to clients directly. The client protocol presence call keeps returning the whole channel in one reply, and paging or ordering are unlikely to be added to it.
+
 ## Centrifugo PRO: presence calls in groups
 
 In Centrifugo every presence change is one script call for one client in one channel. Centrifugo PRO sends them in groups: while calls to a Redis shard are in flight, new ones wait and then go together as one script call, with up to 256 clients in many channels. A node with nothing in flight sends a call at once, so grouping adds no latency at low load. Joins or leaves of one channel from one call go out as one PUB/SUB message.
