@@ -1,7 +1,7 @@
 ---
 title: "Presence and join/leave in one place"
 tags: [centrifugo, presence, redis]
-description: "Join and leave events now always match who is online in a channel, also when a Centrifugo server crashes. Online presence of large channels can be read page by page, sorted by join time if needed. Centrifugo PRO makes presence about twice cheaper."
+description: "Centrifugo now saves presence and sends join/leave events in one Redis call: more robust, and one round trip instead of two. Clients of a crashed server get a leave. Presence of large channels can be read page by page, sorted by join time if needed. Centrifugo PRO makes presence about twice cheaper."
 author: Alexander Emelin
 authorTitle: Founder of Centrifugal Labs
 authorImageURL: /img/alexander_emelin.jpeg
@@ -13,7 +13,7 @@ import PresenceJoinBeforeAfterDiagram from '@site/src/components/PresenceJoinBef
 import PresenceSweepDiagram from '@site/src/components/PresenceSweepDiagram';
 import PresenceGroupingDiagram from '@site/src/components/PresenceGroupingDiagram';
 
-Centrifugo can keep [presence](/docs/server/presence) of a channel, the list of clients subscribed to it right now, and send [join and leave events](/docs/server/channels#join_leave) when clients subscribe and unsubscribe. Applications often combine the two: read the presence once, then apply joins and leaves to keep a member list up to date. That only works if both describe the same clients. In the upcoming Centrifugo release they do, because the presence manager now stores presence and publishes join/leave together.
+Centrifugo can keep [presence](/docs/server/presence) of a channel, the list of clients subscribed to it right now, and send [join and leave events](/docs/server/channels#join_leave) when clients subscribe and unsubscribe. In the upcoming Centrifugo release the presence manager stores presence and publishes join/leave in one Redis call, which is more robust and takes one round trip instead of two. Clients of a crashed node now get a leave, and the presence server API reads large channels page by page, optionally ordered by join time.
 
 <!--truncate-->
 
@@ -27,7 +27,7 @@ Expired entries were removed by whoever read presence next: the presence call an
 
 ## How it works now
 
-With Redis, one Lua script adds the client to presence and publishes the join, and another removes it and publishes the leave. Both happen or neither does, and subscribe and unsubscribe take one round trip to Redis instead of two.
+With Redis, one Lua script adds the client to presence and publishes the join, and another removes it and publishes the leave. Both happen or neither does, and subscribe and unsubscribe take one round trip to Redis instead of two. Delivery of join and leave to subscribers stays at most once, as before.
 
 <PresenceJoinBeforeAfterDiagram />
 
@@ -82,4 +82,4 @@ The new design also helps two Centrifugo PRO features. Since presence reads no l
 
 ## Summary
 
-Presence and join/leave are now changed by the same Redis call, so they no longer disagree. Clients of crashed nodes leave, presence reads stop writing, and large channels can be read page by page, in join order where it matters. Centrifugo PRO groups presence calls of many clients, which halves their cost. See [channels](/docs/server/channels#join_leave) and [presence](/docs/server/presence) docs for the details.
+Presence and join/leave are now changed by one Redis call: more robust, and one round trip instead of two. Clients of crashed nodes get a leave, presence reads stop writing, and the server API reads large channels page by page, optionally in join order. Centrifugo PRO groups presence calls of many clients, which halves their cost. See [channels](/docs/server/channels#join_leave) and [presence](/docs/server/presence) docs for the details.
