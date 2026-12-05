@@ -203,6 +203,8 @@ The join time is the time a client's presence entry was created, kept while the 
 
 It costs one more Redis sorted set per channel, written when clients subscribe and unsubscribe, and one more cheap Redis command per presence update. It works with the memory, Redis, Nats and Postgres presence managers. With Redis, it is not available with [presence_hash_field_ttl](./engines.md#engineredispresence_hash_field_ttl), nor in Redis Cluster unless presence uses sharded PUB/SUB partitions: Centrifugo refuses to start with such a config.
 
+Turn it on only after all Centrifugo nodes run v6.11.0 or later: older nodes remove clients from presence but not from the join time order, and in a channel which never empties such members stay in Redis (reads skip them).
+
 Some things to know when changing the option on a running system (by a config reload):
 
 * Turned on for a channel which already has subscribers, they get a join time at their next presence update (within `client.presence_update_interval`). Until then ordered presence leaves them out.
