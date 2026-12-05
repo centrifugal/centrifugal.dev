@@ -195,6 +195,19 @@ Enabling channel online presence adds some overhead since Centrifugo needs to ma
 
 See more details about [online presence design](../getting-started/design.md#online-presence-considerations).
 
+### presence_ordered
+
+`presence_ordered` (boolean, default `false`) – keep the join time of presence entries, so the [presence server API](./server_api.md#presence) can return clients ordered by join time (`ordered`, `reverse`), in exact and stable pages. Requires [presence](#presence).
+
+The join time is the time a client's presence entry was created, kept while the entry lives: presence updates of a subscribed client keep it, a client which unsubscribes and subscribes again gets a new one, and so does a client whose presence expired, not updated within the [presence TTL](./engines.md#engineredispresence_ttl).
+
+It costs one more Redis sorted set per channel, written when clients subscribe and unsubscribe, and one more cheap Redis command per presence update. It works with the memory, Redis, Nats and Postgres presence managers. With Redis, it is not available with [presence_hash_field_ttl](./engines.md#engineredispresence_hash_field_ttl), nor in Redis Cluster unless presence uses sharded PUB/SUB partitions: Centrifugo refuses to start with such a config.
+
+Some things to know when changing the option on a running system (by a config reload):
+
+* Turned on for a channel which already has subscribers, they get a join time at their next presence update (within `client.presence_update_interval`). Until then ordered presence leaves them out.
+* Turned off, ordered presence requests are bad requests. Turned off and then on again for a live channel, a client which unsubscribed while it was off and subscribed again before it was turned back on may keep the join time of its earlier subscription.
+
 ### join_leave
 
 `join_leave` (boolean, default `false`) – enable/disable sending join and leave messages when the client subscribes to a channel (unsubscribes from a channel). Join/leave event includes information about the connection that triggered an event – client ID, user ID, connection info, and channel info (similar to entry inside presence information).

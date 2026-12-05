@@ -189,6 +189,8 @@ Benefits:
 
 Since HASH per field TTL is only available in Redis >= 7.4, Centrifugo requires explicit intent to enable its usage.
 
+[Ordered presence](./channels.md#presence_ordered) is not available with `presence_hash_field_ttl`: Centrifugo refuses to start with both.
+
 ### `engine.redis.presence_user_mapping`
 
 Boolean, default `false`.
@@ -517,6 +519,8 @@ This means that you can just use Redis Cluster address in the same way as you wo
   }
 }
 ```
+
+[Ordered presence](./channels.md#presence_ordered) is not available in Redis Cluster unless presence uses sharded PUB/SUB partitions: Centrifugo refuses to start with it otherwise.
 
 It's possible to provide more Redis Cluster seed nodes using `addr` param of Redis URL (`redis://127.0.0.1:6380?addr=127.0.0.1:6381&addr=127.0.0.1:6382`)
 
