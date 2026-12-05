@@ -27,6 +27,8 @@ Expired entries were removed by whoever read presence next: the presence call an
 
 ## How it works now
 
+Presence and join/leave now sit behind one interface, the presence manager. Before, they were split: presence lived in the presence manager, join/leave in the broker. Now the broker no longer deals with join/leave at all, and each presence manager (memory, Redis, Nats, Postgres) keeps presence and its events together, which is a cleaner abstraction and lets every implementation change both at once.
+
 With Redis, one Lua script adds the client to presence and publishes the join, and another removes it and publishes the leave. Both happen or neither does, and subscribe and unsubscribe take one round trip to Redis instead of two. Delivery of join and leave to subscribers stays at most once, as before.
 
 <PresenceJoinBeforeAfterDiagram />
