@@ -505,9 +505,9 @@ An ordered request for a channel without `presence_ordered` is a bad request, as
 |------------|-------------------------|----------|-----------------------------------------|
 | `presence` | `map[string]ClientInfo` | yes      | Map where key is client ID and value is [`ClientInfo`](#clientinfo) |
 | `next_cursor` | `string` | no | Opaque cursor of the next page. Empty on the last page, and when `limit` is not set |
-| `entries` | [`[]OrderedPresenceEntry`](#orderedpresenceentry) | no | Clients of an `ordered` request, in order |
+| `entries` | [`[]PresenceEntry`](#presenceentry) | no | Clients of an `ordered` request, in order |
 
-#### OrderedPresenceEntry
+#### PresenceEntry
 
 | Field name  | Field type                  | Required | Description |
 |-------------|-----------------------------|----------|-------------|

@@ -49,7 +49,7 @@ See [description of presence stats API](./server_api.md#presence_stats).
 
 ## Ordered presence
 
-With the [presence_ordered](./channels.md#presence_ordered) channel option, Centrifugo keeps the time each client joined, and the [presence server API](./server_api.md#presence) can return clients ordered by it (oldest or newest first) in exact pages – useful to show the members of a large channel page by page, for example "first come" lists. Each entry ([OrderedPresenceEntry](./server_api.md#orderedpresenceentry)) carries `joined_at`, the join time in Unix milliseconds.
+With the [presence_ordered](./channels.md#presence_ordered) channel option, Centrifugo keeps the time each client joined, and the [presence server API](./server_api.md#presence) can return clients ordered by it (oldest or newest first) in exact pages – useful to show the members of a large channel page by page, for example "first come" lists. Each entry ([PresenceEntry](./server_api.md#presenceentry)) carries `joined_at`, the join time in Unix milliseconds.
 
 ## Retrieving presence on the client side
 
