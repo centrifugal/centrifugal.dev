@@ -206,7 +206,7 @@ It costs one more Redis sorted set per channel, written when clients subscribe a
 Some things to know when changing the option on a running system (by a config reload):
 
 * Turned on for a channel which already has subscribers, they get a join time at their next presence update (within `client.presence_update_interval`). Until then ordered presence leaves them out.
-* Turned off, ordered presence requests are bad requests. Turned off and then on again for a live channel, a client which unsubscribed while it was off and subscribed again before it was turned back on may keep the join time of its earlier subscription.
+* Turned off, ordered presence requests are bad requests.
 
 ### join_leave
 
