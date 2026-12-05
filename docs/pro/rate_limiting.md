@@ -152,7 +152,7 @@ Because dry run drains the same buckets, the counter reports precisely what enfo
 
 :::info Version
 
-`action` is available since Centrifugo v6.11.0.
+`action` is available since Centrifugo v6.10.5.
 
 :::
 
@@ -600,7 +600,7 @@ centrifugo_rate_limit_client_over_limit_count{layer, command, namespace, action,
 * `layer` – `client_command`, `user_command`, `redis_user_command` or `client_error`.
 * `command` – the command that exceeded its bucket (`publish`, `subscribe`, `rpc.my_method`, `error` for `client_error`).
 * `namespace` – the channel namespace, populated only when `prometheus.channel_namespace_resolution` is enabled, empty otherwise. It is the name of a configured namespace (empty for channels without a namespace), or `?` for a channel whose namespace is not configured, so cardinality stays bounded by the number of configured namespaces whatever channel names clients send.
-* `action` – `reject` or `disconnect`: the [action](#reject-or-disconnect) of the limit that was exceeded. In dry run it shows what enforcing the limit would do. Always `disconnect` for `client_error`. Since Centrifugo v6.11.0.
+* `action` – `reject` or `disconnect`: the [action](#reject-or-disconnect) of the limit that was exceeded. In dry run it shows what enforcing the limit would do. Always `disconnect` for `client_error`. Since Centrifugo v6.10.5.
 * `dry_run` – `true` when the layer is in dry run, so hits recorded while sizing a limit are never confused with traffic that was actually rejected.
 
 The counter is incremented only when a bucket denies.
@@ -775,7 +775,7 @@ Command limits with the `disconnect` [action](#reject-or-disconnect) close a con
 
 ## Upgrade notes
 
-Changes in Centrifugo v6.11.0:
+Changes in Centrifugo v6.10.5:
 
 * **New option `action`** on `client.rate_limit` and on every command limit, see [Reject or disconnect](#reject-or-disconnect). It defaults to `reject`, so existing configurations keep rejecting.
 * With a `total` set to `disconnect`, `unsubscribe` and `untrack` disconnect once it is empty, see [Commands that are counted but never rejected](#commands-that-are-counted-but-never-rejected).

@@ -752,7 +752,7 @@ Note, that at this point `client.connection_rate_limit` does not affect connecti
 
 ### `client.rate_limit`
 
-Object. Available since Centrifugo v6.11.0.
+Object. Available since Centrifugo v6.10.5.
 
 Limits the rate of commands each connection may send. Off by default.
 
