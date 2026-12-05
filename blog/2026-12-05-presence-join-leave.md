@@ -74,9 +74,9 @@ Grouping saves on both sides: Redis runs one script and its per-call work once f
 
 | operation | Redis CPU | Centrifugo CPU | throughput |
 |---|---|---|---|
-| subscribe | 7.7 → 3.9 µs | 6.8 → 3.3 µs | 105k → 183k/s |
-| presence update | 6.5 → 2.3 µs | 4.0 → 3.1 µs | 154k → 244k/s |
-| unsubscribe | 5.9 → 3.3 µs | 6.7 → 3.1 µs | 124k → 207k/s |
+| subscribe | 7.7 → 3.9 µs (2.0x) | 6.8 → 3.3 µs (2.1x) | 105k → 183k/s (1.7x) |
+| presence update | 6.5 → 2.3 µs (2.8x) | 4.0 → 3.1 µs (1.3x) | 154k → 244k/s (1.6x) |
+| unsubscribe | 5.9 → 3.3 µs (1.8x) | 6.7 → 3.1 µs (2.2x) | 124k → 207k/s (1.7x) |
 
 Redis spends 44–65% less CPU per operation, so the same Redis can serve 1.8–2.8 times as many presence changes.
 
