@@ -74,13 +74,13 @@ Grouping saves on both sides: Redis runs one script and its per-call work once f
 
 | operation | Redis CPU | Centrifugo CPU | throughput |
 |---|---|---|---|
-| subscribe | 7.7 → 3.9 µs (2.0x) | 6.8 → 3.3 µs (2.1x) | 105k → 183k/s (1.7x) |
-| presence update | 6.5 → 2.3 µs (2.8x) | 4.0 → 3.1 µs (1.3x) | 154k → 244k/s (1.6x) |
-| unsubscribe | 5.9 → 3.3 µs (1.8x) | 6.7 → 3.1 µs (2.2x) | 124k → 207k/s (1.7x) |
+| add presence (with join) | 7.7 → 3.9 µs (2.0x) | 6.8 → 3.3 µs (2.1x) | 105k → 183k/s (1.7x) |
+| update presence | 6.5 → 2.3 µs (2.8x) | 4.0 → 3.1 µs (1.3x) | 154k → 244k/s (1.6x) |
+| remove presence (with leave) | 5.9 → 3.3 µs (1.8x) | 6.7 → 3.1 µs (2.2x) | 124k → 207k/s (1.7x) |
 
 Redis spends 44–65% less CPU per operation, so the same Redis can serve 1.8–2.8 times as many presence changes.
 
-With 64 operations in flight, CPU per operation drops by 37–53%, subscribe and unsubscribe go from about 40k/s to 66–68k/s, and presence updates stay at about 70k/s. A client in 8 channels, updating its presence in one call instead of one per channel, uses 1.5–3x less CPU for it, and the update takes 1–4 ms instead of 6–8 ms.
+With 64 operations in flight, CPU per operation drops by 37–53%, adding and removing presence go from about 40k/s to 66–68k/s, and updating presence stays at about 70k/s. A client in 8 channels, updating its presence in one call instead of one per channel, uses 1.5–3x less CPU for it, and the update takes 1–4 ms instead of 6–8 ms.
 
 [Channel state events](/docs/pro/channel_state_events) (`occupied` and `vacated`) now run on top of the same presence manager, so their calls are grouped as well: with 256 operations in flight, 35–45% less CPU per operation in large channels.
 
