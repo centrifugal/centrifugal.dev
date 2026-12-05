@@ -1,13 +1,17 @@
 ---
 title: "Presence and join/leave in one place"
 tags: [centrifugo, presence, redis]
-description: "Centrifugo's presence manager now publishes join and leave events itself, in the same Redis call that changes presence. Clients of a crashed node get their leave, presence reads stop writing, and large channels can be read page by page, also ordered by join time. Centrifugo PRO groups presence calls of many clients into one, halving their cost."
+description: "Join and leave events now always match who is online in a channel, also when a Centrifugo server crashes. Online presence of large channels can be read page by page, sorted by join time if needed. Centrifugo PRO makes presence about twice cheaper."
 author: Alexander Emelin
 authorTitle: Founder of Centrifugal Labs
 authorImageURL: /img/alexander_emelin.jpeg
 image: /img/blog_presence.jpg
 hide_table_of_contents: false
 ---
+
+import PresenceJoinBeforeAfterDiagram from '@site/src/components/PresenceJoinBeforeAfterDiagram';
+import PresenceSweepDiagram from '@site/src/components/PresenceSweepDiagram';
+import PresenceGroupingDiagram from '@site/src/components/PresenceGroupingDiagram';
 
 Centrifugo can keep [presence](/docs/server/presence) of a channel, the list of clients subscribed to it right now, and send [join and leave events](/docs/server/channels#join_leave) when clients subscribe and unsubscribe. Applications often combine the two: read the presence once, then apply joins and leaves to keep a member list up to date. That only works if both describe the same clients. In the upcoming Centrifugo release they do, because the presence manager now stores presence and publishes join/leave together.
 
@@ -25,7 +29,11 @@ Expired entries were removed by whoever read presence next: the presence call an
 
 With Redis, one Lua script adds the client to presence and publishes the join, and another removes it and publishes the leave. Both happen or neither does, and subscribe and unsubscribe take one round trip to Redis instead of two.
 
+<PresenceJoinBeforeAfterDiagram />
+
 Expired presence gets leaves too. Every Centrifugo node periodically sweeps expired presence: in one script call per channel, the sweep removes the channel's expired entries and publishes their leaves. When a node crashes, its clients' entries expire, and the other nodes publish their leaves. Several nodes sweep the same channels, but each call removes what it publishes, so a second call finds nothing and every leave is published once.
+
+<PresenceSweepDiagram />
 
 Since the sweep removes expired entries, reads only skip them. Presence reads and presence stats no longer write.
 
@@ -61,6 +69,8 @@ Ordered presence costs one more Redis sorted set per channel, written when clien
 ## Centrifugo PRO: presence calls in groups
 
 In Centrifugo every presence change is one script call for one client in one channel. Centrifugo PRO sends them in groups: while calls to a Redis shard are in flight, new ones wait and then go together as one script call, with up to 256 clients in many channels. A node with nothing in flight sends a call at once, so grouping adds no latency at low load. Joins or leaves of one channel from one call go out as one PUB/SUB message.
+
+<PresenceGroupingDiagram />
 
 Clients' own work is grouped too. A client's periodic presence update covers all its channels in one call, and a disconnecting client removes its presence from all channels in one call.
 
