@@ -39,7 +39,7 @@ Since the sweep removes expired entries, reads only skip them. Presence reads an
 
 ## What changes for your application
 
-Clients of a crashed node now get a leave, about `presence_ttl` (default `60s`) after the crash. If Redis loses presence data, connections still subscribed send their join again on the next presence update. The sweep needs Redis Cluster [sharded PUB/SUB partitions](/docs/pro/scalability#redis-cluster-sharded-pubsub) of Centrifugo PRO; in a Redis Cluster without them presence works as before. The sweep's index takes about 30% more Redis memory for presence. See [join_leave](/docs/server/channels#join_leave) for details.
+Clients of a crashed node now get a leave, about `presence_ttl` (default `60s`) after the crash. If Redis loses presence data, connections still subscribed send their join again on the next presence update. The sweep needs Redis Cluster [sharded PUB/SUB partitions](/docs/pro/scalability#redis-cluster-sharded-pubsub) of Centrifugo PRO; in a Redis Cluster without them presence works as before. The sweep's index takes about 30% more Redis memory for presence.
 
 ## Reading large channels
 
