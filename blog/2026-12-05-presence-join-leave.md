@@ -39,15 +39,7 @@ Since the sweep removes expired entries, reads only skip them. Presence reads an
 
 ## What changes for your application
 
-A client of a crashed node gets its leave about `presence_ttl` (default `60s`) after the crash. By then the client has usually reconnected with a new client ID, so subscribers see its new join before the old connection's leave. If you track members by user ID, count each user's connections instead of removing the user on a leave.
-
-If Redis loses presence data, for example after a restart without persistence, every connection still subscribed sends a join again on its next presence update. In a channel with many subscribers this is a burst of joins, similar to all of them reconnecting.
-
-Keep `presence_ttl` greater than `client.presence_update_interval` (default `27s`), otherwise entries expire between updates and clients leave and join over and over. Centrifugo logs a warning at start when the TTL is not greater.
-
-The sweep needs presence keys and its index in the same Redis Cluster slot. That holds for standalone Redis and Sentinel, and for Redis Cluster when presence uses [sharded PUB/SUB partitions](/docs/pro/scalability#redis-cluster-sharded-pubsub) of Centrifugo PRO. In a Redis Cluster without them there is no sweep: reads delete expired entries as before, and clients of a crashed node get no leave.
-
-The sweep keeps its own small index of entries to expire, so presence takes more Redis memory: about 30% more in the default storage mode.
+Clients of a crashed node now get a leave, about `presence_ttl` (default `60s`) after the crash. If Redis loses presence data, connections still subscribed send their join again on the next presence update. The sweep needs Redis Cluster [sharded PUB/SUB partitions](/docs/pro/scalability#redis-cluster-sharded-pubsub) of Centrifugo PRO; in a Redis Cluster without them presence works as before. The sweep's index takes about 30% more Redis memory for presence. See [join_leave](/docs/server/channels#join_leave) for details.
 
 ## Reading large channels
 
