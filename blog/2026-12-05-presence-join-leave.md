@@ -1,7 +1,7 @@
 ---
 title: "Presence and join/leave in one place"
 tags: [centrifugo, presence, redis]
-description: "Centrifugo now saves presence and sends join/leave events in one Redis call: more robust, and one round trip instead of two. Clients of a crashed server get a leave. Presence of large channels can be read page by page, sorted by join time if needed. Centrifugo PRO makes presence about twice cheaper."
+description: "Centrifugo v6.11.0 saves presence and sends join/leave events in one Redis call: more robust, and one round trip instead of two. Clients of a crashed server get a leave. Presence of large channels can be read page by page, sorted by join time if needed. Centrifugo PRO makes presence about twice cheaper."
 author: Alexander Emelin
 authorTitle: Founder of Centrifugal Labs
 authorImageURL: /img/alexander_emelin.jpeg
@@ -13,7 +13,7 @@ import PresenceJoinBeforeAfterDiagram from '@site/src/components/PresenceJoinBef
 import PresenceSweepDiagram from '@site/src/components/PresenceSweepDiagram';
 import PresenceGroupingDiagram from '@site/src/components/PresenceGroupingDiagram';
 
-Centrifugo can keep [presence](/docs/server/presence) of a channel, the list of clients subscribed to it right now, and send [join and leave events](/docs/server/channels#join_leave) when clients subscribe and unsubscribe. In the upcoming Centrifugo release the presence manager stores presence and publishes join/leave in one Redis call, which is more robust and takes one round trip instead of two. Clients of a crashed node now get a leave, and the presence server API reads large channels page by page, optionally ordered by join time.
+Centrifugo can keep [presence](/docs/server/presence) of a channel, the list of clients subscribed to it right now, and send [join and leave events](/docs/server/channels#join_leave) when clients subscribe and unsubscribe. Starting from Centrifugo v6.11.0 the presence manager stores presence and publishes join/leave in one Redis call, which is more robust and takes one round trip instead of two. Clients of a crashed node now get a leave, and the presence server API reads large channels page by page, optionally ordered by join time.
 
 <!--truncate-->
 
@@ -70,7 +70,7 @@ In Centrifugo every presence change is one script call for one client in one cha
 
 Clients' own work is grouped too. A client's periodic presence update covers all its channels in one call, and a disconnecting client removes its presence from all channels in one call.
 
-Grouping saves on both sides: Redis runs one script and its per-call work once for many clients, and Centrifugo sends and parses one request instead of many. Measured on Linux, with Redis on one core, a 0.6 ms round trip to it and 256 operations in flight, CPU per operation and throughput against the previous release:
+Grouping saves on both sides: Redis runs one script and its per-call work once for many clients, and Centrifugo sends and parses one request instead of many. Measured on Linux, with Redis on one core, a 0.6 ms round trip to it and 256 operations in flight, CPU per operation and throughput before and after v6.11.0:
 
 | operation | Redis CPU | Centrifugo CPU | throughput |
 |---|---|---|---|
