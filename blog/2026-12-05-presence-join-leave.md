@@ -5,6 +5,7 @@ description: "Centrifugo's presence manager now publishes join and leave events 
 author: Alexander Emelin
 authorTitle: Founder of Centrifugal Labs
 authorImageURL: /img/alexander_emelin.jpeg
+image: /img/blog_presence.jpg
 hide_table_of_contents: false
 ---
 
