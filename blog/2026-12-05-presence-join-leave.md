@@ -70,13 +70,15 @@ In Centrifugo every presence change is one script call for one client in one cha
 
 Clients' own work is grouped too. A client's periodic presence update covers all its channels in one call, and a disconnecting client removes its presence from all channels in one call.
 
-Measured on Linux, with Redis on one core, a 0.6 ms round trip to it and 256 operations in flight, CPU per operation (Redis and Centrifugo together) and throughput against the previous release:
+Grouping saves on both sides: Redis runs one script and its per-call work once for many clients, and Centrifugo sends and parses one request instead of many. Measured on Linux, with Redis on one core, a 0.6 ms round trip to it and 256 operations in flight, CPU per operation and throughput against the previous release:
 
-| operation | before | Centrifugo PRO now |
-|---|---|---|
-| subscribe | 14.4 µs, 105k/s | 7.1 µs, 183k/s |
-| presence update | 10.5 µs, 154k/s | 5.4 µs, 244k/s |
-| unsubscribe | 12.6 µs, 124k/s | 6.5 µs, 207k/s |
+| operation | Redis CPU | Centrifugo CPU | throughput |
+|---|---|---|---|
+| subscribe | 7.7 → 3.9 µs | 6.8 → 3.3 µs | 105k → 183k/s |
+| presence update | 6.5 → 2.3 µs | 4.0 → 3.1 µs | 154k → 244k/s |
+| unsubscribe | 5.9 → 3.3 µs | 6.7 → 3.1 µs | 124k → 207k/s |
+
+Redis spends 44–65% less CPU per operation, so the same Redis can serve 1.8–2.8 times as many presence changes.
 
 With 64 operations in flight, CPU per operation drops by 37–53%, subscribe and unsubscribe go from about 40k/s to 66–68k/s, and presence updates stay at about 70k/s. A client in 8 channels, updating its presence in one call instead of one per channel, uses 1.5–3x less CPU for it, and the update takes 1–4 ms instead of 6–8 ms.
 
