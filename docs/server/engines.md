@@ -651,6 +651,12 @@ Above we described two full-feature engines available in Centrifugo. But as we m
 
 By allowing to specify broker and presence manager separately, Centrifugo provides more flexibility to users in regards to how they want to scale their Centrifugo setup. For example, it's possible to use [Nats](https://nats.io/) broker for PUB/SUB and Redis for presence information. Or it's possible to specify two different Redis setups – one for a Broker part and another one for presence management, just to spread the load, or to utilize the most efficient and scalable Redis setup for broker and presence management.
 
+:::note
+
+Join and leave messages are delivered by the presence manager. With a standalone `broker` and no `presence_manager` (the engine left as `memory`), Centrifugo v6 picks a presence manager which delivers them over the broker: with a Nats or Postgres broker presence stays in node memory, with a Redis broker it goes to the broker's Redis. This keeps such setups working as before v6.11.0, when the broker delivered join and leave. Centrifugo v7 will require a configured `presence_manager` for presence and join/leave.
+
+:::
+
 :::tip
 
 Centrifugo PRO makes one more step here by allowing to specify custom Broker and Presence Manager on [channel namespace level](../pro/namespace_engines.md).
