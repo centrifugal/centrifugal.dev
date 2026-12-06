@@ -75,7 +75,7 @@ export default function PresenceSweepDiagram() {
       <text x="628" y="188" fontSize="11.5" fill={C.node} textAnchor="middle" fontFamily={font}>subscribers</text>
       <line x1="422" y1="166" x2="558" y2="182" stroke={C.leave} strokeWidth="1.5" markerEnd="url(#psw-orange)" />
       <text x="490" y="194" fontSize="9.5" fill={C.leave} textAnchor="middle" fontFamily={font}>leave A, leave B</text>
-      <text x="335" y="214" fontSize="10.5" fill={C.muted} textAnchor="middle" fontFamily={font}>about presence_ttl after the crash</text>
+      <text x="335" y="214" fontSize="10.5" fill={C.muted} textAnchor="middle" fontFamily={font}>within presence_ttl of the crash</text>
     </svg>
   );
 }

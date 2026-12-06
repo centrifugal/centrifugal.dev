@@ -493,7 +493,7 @@ Ordered pages are exact: each has `limit` clients, except the last one (or, rare
 
 `joined_at` is the time (Unix milliseconds) the client's presence entry was created, kept while it lives: a client which unsubscribes and subscribes again, or whose presence expired (its connection was lost), gets a new one. Clients which joined in the same millisecond are ordered by client ID.
 
-An ordered request for a channel without `presence_ordered` is a bad request, as is a cursor which is not a `next_cursor` of the same kind of request.
+An ordered request for a channel without `presence_ordered` is a bad request, and so is a `next_cursor` of an unordered paging passed to an ordered request, or the reverse. Pass a cursor only to the kind of request, and the direction, which returned it: other misuse is not always detected and gives unspecified results.
 
 #### PresenceRequest
 

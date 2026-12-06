@@ -520,7 +520,7 @@ This means that you can just use Redis Cluster address in the same way as you wo
 }
 ```
 
-[Ordered presence](./channels.md#presence_ordered) is not available in Redis Cluster unless presence uses sharded PUB/SUB partitions: Centrifugo refuses to start with it otherwise.
+[Ordered presence](./channels.md#presence_ordered) is not available in Redis Cluster unless presence uses sharded PUB/SUB partitions or channel state events (both Centrifugo PRO): Centrifugo refuses to start with it otherwise.
 
 It's possible to provide more Redis Cluster seed nodes using `addr` param of Redis URL (`redis://127.0.0.1:6380?addr=127.0.0.1:6381&addr=127.0.0.1:6382`)
 
@@ -653,7 +653,7 @@ By allowing to specify broker and presence manager separately, Centrifugo provid
 
 :::note
 
-Join and leave messages are delivered by the presence manager. With a standalone `broker` and no `presence_manager` (the engine left as `memory`), Centrifugo v6 picks a presence manager which delivers them over the broker: with a Nats or Postgres broker presence stays in node memory, with a Redis broker it goes to the broker's Redis. This is for compatibility: join and leave keep reaching all nodes in such setups, as before v6.11.0, when the broker delivered them. Centrifugo v7 will require a configured `presence_manager` for presence and join/leave.
+Join and leave messages are delivered by the presence manager. With a standalone `broker` and no `presence_manager` (the engine left as `memory`), Centrifugo v6 picks a presence manager which delivers them over the broker: with a Nats or Postgres broker presence stays in node memory, with a Redis broker it goes to the broker's Redis, with the default presence options (`presence_ttl` of `60s`: keep `client.presence_update_interval` below it; set a `presence_manager` to change them). This is for compatibility: join and leave keep reaching all nodes in such setups, as before v6.11.0, when the broker delivered them. Centrifugo v7 will require a configured `presence_manager` for presence and join/leave.
 
 :::
 

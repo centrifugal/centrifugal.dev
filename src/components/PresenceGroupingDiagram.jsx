@@ -47,8 +47,8 @@ export default function PresenceGroupingDiagram() {
       {/* group on the node */}
       <rect x="228" y="92" width="150" height="76" rx="9" fill={C.slot} stroke={C.node} strokeWidth="1.6" />
       <text x="303" y="118" fontSize="11.5" fill={C.node} textAnchor="middle" fontFamily={font}>node: group</text>
-      <text x="303" y="136" fontSize="9.5" fill={C.muted} textAnchor="middle" fontFamily={font}>waits while a call</text>
-      <text x="303" y="150" fontSize="9.5" fill={C.muted} textAnchor="middle" fontFamily={font}>is in flight</text>
+      <text x="303" y="136" fontSize="9.5" fill={C.muted} textAnchor="middle" fontFamily={font}>waits while two calls</text>
+      <text x="303" y="150" fontSize="9.5" fill={C.muted} textAnchor="middle" fontFamily={font}>are in flight</text>
 
       {/* one call to Redis */}
       <line x1="378" y1="130" x2="554" y2="130" stroke={C.call} strokeWidth="2.2" markerEnd="url(#pgr-blue)" />

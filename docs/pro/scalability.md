@@ -158,7 +158,7 @@ Requires Redis Cluster or Redis Sentinel setup – the replica client can not be
 
 ### Read presence from replica
 
-To read presence information from replica you need to enable `replica_client` in Redis configuration and set `presence_read_from_replica` boolean option. With Redis Cluster it also requires `presence_hash_field_ttl` to be enabled (Redis 7.4+) – Centrifugo does not start otherwise. With Redis Sentinel it works in both presence storage modes:
+To read presence information from replica you need to enable `replica_client` in Redis configuration and set `presence_read_from_replica` boolean option. In Redis Cluster without [sharded PUB/SUB](#redis-cluster-sharded-pubsub) partitions (and without channel state events) it also requires `presence_hash_field_ttl` to be enabled (Redis 7.4+) – Centrifugo does not start otherwise. With partitions, and with Redis Sentinel, it works in both presence storage modes:
 
 ```json title="config.json"
 {
@@ -202,7 +202,7 @@ This means that enabling sharded PUB/SUB changes the key names Centrifugo uses i
 
 :::
 
-`sharded_pub_sub_partitions` and `subscribe_on_replica` of the engine apply to its presence manager too: join and leave messages go over sharded PUB/SUB, and presence keys carry the partition. A separate Redis `presence_manager` takes both in its own section, where `sharded_pub_sub_partitions` must be one of `16`, `32`, `64`, `128`, `256`, `512`, `1024`, `2048`, `4096`. The presence manager always spreads its partitions evenly over Redis Cluster nodes with the precomputed tags described below (with an engine partition count outside that list it keeps bare-index tags and logs a warning at start), and always groups its PUB/SUB connections by Redis Cluster node: a Centrifugo node has one more PUB/SUB connection per Redis Cluster node for join and leave. With sharded PUB/SUB, the clients of a Centrifugo node which crashed get leave messages once their presence expires.
+`sharded_pub_sub_partitions` and `subscribe_on_replica` of the engine or broker apply to its presence manager too: join and leave messages go over sharded PUB/SUB, and presence keys carry the partition. A separate Redis `presence_manager` takes both in its own section, where `sharded_pub_sub_partitions` must be one of `16`, `32`, `64`, `128`, `256`, `512`, `1024`, `2048`, `4096`. The presence manager always spreads its partitions evenly over Redis Cluster nodes with the precomputed tags described below (with an engine partition count outside that list it keeps bare-index tags and logs a warning at start), and always groups its PUB/SUB connections by Redis Cluster node: a Centrifugo node has one more PUB/SUB connection per Redis Cluster node for join and leave. With sharded PUB/SUB, the clients of a Centrifugo node which crashed get leave messages once their presence expires. With [channel state events](./channel_events.md) in Redis Cluster, presence uses the partitions of channel state instead (its `num_partitions`, bare-index tags), whatever `sharded_pub_sub_partitions` says: channel state keeps its keys with the presence keys of a channel.
 
 Here is how to enable sharded PUB/SUB in Centrifugo PRO:
 

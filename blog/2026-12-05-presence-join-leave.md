@@ -23,7 +23,7 @@ When a client subscribed, its node did two independent things: it added the clie
 
 Presence entries expire unless the client's connection confirms them: a connection refreshes its entries every `client.presence_update_interval`, and an entry not refreshed within `presence_ttl` is gone. When a node crashed, its clients stopped being refreshed and disappeared from presence about a minute later. No leave was published for them, because the node which would have published it was the one that crashed. A member list built from joins and leaves kept those clients forever.
 
-Expired entries were removed by whoever read presence next: the presence call and presence stats deleted them before answering. Every read was therefore a write, and could not be served by a Redis replica.
+Expired entries were removed by whoever read presence next: the presence call and presence stats deleted them before answering. Every read was therefore a write, and could be served by a Redis replica only with `presence_hash_field_ttl`.
 
 ## How it works now
 
@@ -37,11 +37,11 @@ Expired presence gets leaves too. Every Centrifugo node periodically sweeps expi
 
 <PresenceSweepDiagram />
 
-Since the sweep removes expired entries, reads only skip them. Presence reads and presence stats no longer write.
+Since the sweep removes expired entries, reads only skip them. Presence reads and presence stats no longer write (except in a Redis Cluster without the sweep, see below).
 
 ## What changes for your application
 
-Clients of a crashed node now get a leave, about `presence_ttl` (default `60s`) after the crash. If Redis loses presence data, connections still subscribed send their join again on the next presence update. The sweep needs Redis Cluster [sharded PUB/SUB partitions](/docs/pro/scalability#redis-cluster-sharded-pubsub) of Centrifugo PRO; in a Redis Cluster without them presence works as before. The sweep's index takes about 30% more Redis memory for presence.
+Clients of a crashed node now get a leave, within `presence_ttl` (default `60s`) of the crash. If Redis loses presence data, connections still subscribed send their join again on the next presence update. In Redis Cluster the sweep needs [sharded PUB/SUB partitions](/docs/pro/scalability#redis-cluster-sharded-pubsub) or [channel state events](/docs/pro/channel_state_events) of Centrifugo PRO; in a Redis Cluster without them presence works as before. The sweep's index takes about 30% more Redis memory for presence.
 
 ## Reading large channels
 
@@ -58,13 +58,13 @@ curl --header "X-API-Key: <API_KEY>" \
 
 Each entry carries `joined_at`, the join time in Unix milliseconds. It is set when the client subscribes and kept by its presence updates, so a page shows how long each member has been in the channel. Ordered pages are exact: each has `limit` clients except the last, and no client is returned twice.
 
-Ordered presence costs one more Redis sorted set per channel, written when clients subscribe and unsubscribe. It works with the memory, Redis, Nats and Postgres presence managers. With Redis it is not available with `presence_hash_field_ttl`, nor in Redis Cluster without sharded PUB/SUB partitions, and Centrifugo refuses to start with such a config.
+Ordered presence costs one more Redis sorted set per channel, written when clients subscribe and unsubscribe. It works with the memory, Redis, Nats and Postgres presence managers. With Redis it is not available with `presence_hash_field_ttl`, nor in Redis Cluster without sharded PUB/SUB partitions or channel state events of Centrifugo PRO, and Centrifugo refuses to start with such a config.
 
 Paging and ordering are for your backend, through the server API: that is where we recommend reading the presence of large channels. We don't recommend exposing it to clients directly. The client protocol presence call keeps returning the whole channel in one reply, and paging or ordering are unlikely to be added to it.
 
 ## Centrifugo PRO: presence calls in groups
 
-In Centrifugo every presence change is one script call for one client in one channel. Centrifugo PRO sends them in groups: while calls to a Redis shard are in flight, new ones wait and then go together as one script call, with up to 256 clients in many channels. A node with nothing in flight sends a call at once, so grouping adds no latency at low load. Joins or leaves of one channel from one call go out as one PUB/SUB message.
+In Centrifugo every presence change is one script call for one client in one channel. Centrifugo PRO sends them in groups: while two calls are in flight, new ones wait (at most 250 µs) and then go together as one script call, with up to 256 clients in many channels. A node with nothing in flight sends a call at once, so grouping adds no latency at low load. Joins or leaves of one channel from one call go out as one PUB/SUB message.
 
 <PresenceGroupingDiagram />
 
@@ -78,9 +78,9 @@ Grouping saves on both sides: Redis runs one script and its per-call work once f
 | update presence | 6.5 → 2.3 µs (2.8x) | 4.0 → 3.1 µs (1.3x) | 154k → 244k/s (1.6x) |
 | remove presence (with leave) | 5.9 → 3.3 µs (1.8x) | 6.7 → 3.1 µs (2.2x) | 124k → 207k/s (1.7x) |
 
-Redis spends 44–65% less CPU per operation, so the same Redis can serve 1.8–2.8 times as many presence changes.
+Redis spends 44–65% less CPU per operation.
 
-With 64 operations in flight, CPU per operation drops by 37–53%, adding and removing presence go from about 40k/s to 66–68k/s, and updating presence stays at about 70k/s. A client in 8 channels, updating its presence in one call instead of one per channel, uses 1.5–3x less CPU for it, and the update takes 1–4 ms instead of 6–8 ms.
+With 64 operations in flight, CPU per operation drops by 37–53%, adding and removing presence go from about 40k/s to 66–68k/s, and updating presence stays at about 70k/s. With up to 64 updates in flight, a client in 8 channels, updating its presence in one call instead of one per channel, uses 1.5–3x less CPU for it, and the update takes 1–4 ms instead of 6–8 ms.
 
 [Channel state events](/docs/pro/channel_state_events) (`occupied` and `vacated`) now run on top of the same presence manager, so their calls are grouped as well: with 256 operations in flight, 35–45% less CPU per operation in large channels.
 

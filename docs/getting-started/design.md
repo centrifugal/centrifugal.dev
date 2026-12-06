@@ -73,7 +73,7 @@ It is recommended to design an application in a way that users don't even notice
 
 Online presence in a channel is designed to be eventually consistent. It will return the correct state most of the time. But when using Redis engine, due to network failures and the unexpected shutdown of a Centrifugo node, there are chances that clients can be present in a presence for up to one minute more (until the presence entry expires).
 
-Also, channel presence does not scale well for channels with a lot of active subscribers. This is due to the fact that presence returns the entire snapshot of all clients in a channel – as soon as the number of active subscribers grows, the response size becomes larger. In some cases, the `presence_stats` API call can be sufficient to avoid receiving the entire presence state.
+Also, the client protocol presence call returns the entire snapshot of all clients in a channel – as soon as the number of active subscribers grows, the response size becomes larger. For large channels read presence from your backend with the server API [presence](../server/server_api.md#presence) method, in pages, or use `presence_stats` when the number of clients is enough.
 
 ## Scalability considerations
 
