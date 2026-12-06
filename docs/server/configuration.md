@@ -600,11 +600,18 @@ Client connection options may be set under `client` section of configuration:
 
 Array of strings. Default: empty array.
 
-This option allows setting an array of allowed origin patterns (array of strings) for WebSocket endpoints to prevent [CSRF](https://en.wikipedia.org/wiki/Cross-site_request_forgery) or WebSocket hijacking attacks. Also, it's used for HTTP-based unidirectional transports to enable CORS for configured origins.
+This option sets an array of allowed origin patterns (array of strings) to protect client connection endpoints from [CSRF](https://en.wikipedia.org/wiki/Cross-site_request_forgery) and WebSocket hijacking attacks. It applies to all client transports: WebSocket, WebTransport, HTTP-streaming, SSE, their unidirectional versions and the emulation endpoint.
 
-As soon as `client.allowed_origins` is defined every connection request with `Origin` set will be checked against each pattern in an array.
+Every connection request with the `Origin` header set is checked against the patterns in the array. A request whose origin does not match is rejected with `403 Forbidden` before Centrifugo processes it. For allowed origins, Centrifugo also sets CORS headers, so HTTP-based transports work cross-origin.
 
-Connection requests without `Origin` header set are passing through without any checks (i.e. always allowed). Those originate from non-browser environment, so non-related to the mentioned security concerns.
+If the array is empty, every request with the `Origin` header set is rejected, except requests the browser marks as same-origin (see below).
+
+Requests without the `Origin` header are allowed. Those come from non-browser clients, which do not carry browser cookies, or are browser requests that the checks below cover.
+
+Centrifugo also uses the [Fetch Metadata](https://developer.mozilla.org/en-US/docs/Glossary/Fetch_metadata_request_header) headers which modern browsers send:
+
+* A request with `Sec-Fetch-Site: same-origin` is always allowed. This lets a page served from the same origin as Centrifugo (for example, when a reverse proxy serves both the application and Centrifugo endpoints on one domain) connect without listing its origin in `allowed_origins`. We still recommend configuring `allowed_origins` in this case – older browsers do not send `Sec-Fetch-Site`, and for them the `Origin` check decides.
+* Browser navigations and resource loads (links, redirects, `<img>`, `<iframe>`, etc.) to connection endpoints started from another origin are rejected. Such requests carry no `Origin` header but do carry the user's cookies. This check is turned off when `allowed_origins` is `["*"]`.
 
 For example, a client connects to Centrifugo from a web browser application on `http://localhost:3000`. In this case, `client.allowed_origins` should be configured in this way:
 
@@ -644,7 +651,9 @@ Origin pattern can contain wildcard symbol `*` to match subdomains:
 
 – in this case requests with `Origin` header like `https://foo.example.com` or `https://bar.example.com` will pass the check.
 
-It's also possible to allow all origins in the following way (but this is discouraged and insecure when using connect proxy feature):
+Note that a wildcard pattern trusts every matching origin. If some subdomain can host content you do not control, list exact origins instead.
+
+It's also possible to allow all origins in the following way (but this is discouraged and insecure when using connect proxy feature or authenticating connections with cookies in general):
 
 ```json title="config.json"
 {
