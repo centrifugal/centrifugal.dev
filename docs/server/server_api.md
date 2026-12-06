@@ -518,7 +518,7 @@ An ordered request for a channel without `presence_ordered` is a bad request, an
 |------------|-------------------------|----------|-----------------------------------------|
 | `presence` | `map[string]ClientInfo` | yes      | Map where key is client ID and value is [`ClientInfo`](#clientinfo). Empty with `limit` or `ordered` |
 | `next_cursor` | `string` | no | Opaque cursor of the next page. Empty on the last page, and when `limit` is not set |
-| `items` | [`[]PresenceItem`](#presenceitem) | no | Clients of a request with `limit` or `ordered`: a page, in join time order with `ordered` |
+| `items` | [`[]PresenceItem`](#presenceitem) | yes | Clients of a request with `limit` or `ordered`: a page, in join time order with `ordered`. Empty (`[]`) without both, and on an empty page |
 
 #### PresenceItem
 
