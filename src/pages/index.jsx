@@ -19,7 +19,6 @@ import InDrive from "./components/logos/InDrive";
 import Plata from "./components/logos/Plata";
 import AzuraCast from "./components/logos/AzuraCast";
 import Selectel from "./components/logos/Selectel";
-import Nobitex from "./components/logos/Nobitex";
 import Altamira from "./components/logos/Altamira";
 import TestimonialsCarousel from '../components/TestimonialsCarousel';
 import ProBanner from '../components/ProBanner';
@@ -171,9 +170,6 @@ function Home() {
               </div>
               <div className={styles.logoItem}>
                 <Plata />
-              </div>
-              <div className={styles.logoItem}>
-                <Nobitex />
               </div>
               <div className={styles.logoItem}>
                 <InDrive />
