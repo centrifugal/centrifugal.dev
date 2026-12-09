@@ -74,7 +74,7 @@ You also need to set a ClickHouse cluster name (`clickhouse_analytics.clickhouse
 
 `clickhouse_analytics.skip_schema_initialization` - boolean, default `false`. By default Centrifugo tries to initialize table schema on start (if not exists). This flag allows skipping initialization process.
 
-`clickhouse_analytics.skip_ping_on_start` - boolean, default `false`. Centrifugo pings ClickHouse servers by default on start; if any server is unavailable – Centrifugo fails to start. This option allows skipping only this ping – Centrifugo may still query ClickHouse on start (for example, for schema initialization), so it can still fail to start when ClickHouse is unavailable.
+`clickhouse_analytics.skip_ping_on_start` - boolean, default `false`. By default Centrifugo connects to ClickHouse on start – pings the servers, initializes the schema and checks the required columns – and fails to start if any of it fails. With this option Centrifugo does not contact ClickHouse on start: schema setup runs in the background, retried with a delay from 1s up to 1m and logging an error on each failed attempt, and analytics starts working on its own once ClickHouse is reachable. Until then analytics events are dropped, as during any ClickHouse outage. Use it to keep ClickHouse optional for starting Centrifugo. Since Centrifugo PRO v6.10.5 – before, the option skipped only the ping, and schema setup on start could still stop the node.
 
 `clickhouse_analytics.tls` - [TLS object](../server/configuration.md#tls-config-object) (available since v6.6.4). By default, no TLS is used. When enabled, TLS is applied to both data export and query connections to ClickHouse.
 
@@ -628,7 +628,7 @@ You only need the manual SQL below when:
 * you run with `clickhouse_analytics.skip_schema_initialization: true` (you manage the schema yourself), or
 * the ClickHouse user Centrifugo connects with lacks `ALTER` privilege.
 
-In both cases Centrifugo's startup probe still refuses to start with an actionable error listing the exact statements to run, so you can never run against a stale schema.
+In both cases Centrifugo's startup probe refuses to start with an actionable error listing the exact statements to run, so you can never run against a stale schema. With `clickhouse_analytics.skip_ping_on_start` the node starts anyway: the check runs in the background with retries and logs the error on each failed attempt.
 
 :::
 
