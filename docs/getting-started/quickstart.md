@@ -221,6 +221,19 @@ curl --header "Content-Type: application/json" \
 
 Use the `http_api.key` value from your config for the `X-API-Key` header.
 
+## Try the quickstart over HTTPS
+
+When you serve the browser app over HTTPS, change the client URL to
+`wss://your-host/connection/websocket` and configure your reverse proxy to
+forward WebSocket upgrades. Add the browser app's HTTPS origin to
+[`client.allowed_origins`](../server/configuration.md#clientallowed_origins).
+Keep the HTTP API key in your backend and give the browser only its connection
+token.
+
+The [Centrifugo example on Weeny Cloud](https://weeny.cloud/recipes/centrifugo)
+shows this setup on one VM. It uses Caddy, a short-lived subscriber token, and
+a sample event you can follow from publication to the browser.
+
 ## What's next?
 
 You've built a working real-time app with Centrifugo. From here:
