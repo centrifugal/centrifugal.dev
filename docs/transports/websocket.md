@@ -131,7 +131,17 @@ Why this may be important:
 
 To enable WebSocket over HTTP/2 support in Centrifugo:
 
-* Go runtime environment variable `GODEBUG=http2xconnect=1` must be set. Once Go has another way to enable this feature we will update Centrifugo in order to provide a more convenient way to enable it.
+* Set the `websocket.http2_extended_connect` boolean option to `true`:
+
+```json title="config.json"
+{
+  "websocket": {
+    "http2_extended_connect": true
+  }
+}
+```
+
+* Set the Go runtime environment variable `GODEBUG=http2xconnect=1`: Go's HTTP/2 server only accepts WebSocket over HTTP/2 with it. Centrifugo refuses to start if the option is set without it.
 * Server must be run with [TLS enabled](../server/configuration.md#http_servertls) as HTTP/2 is available only for HTTPS servers. It's possible to also enable H2C (HTTP/2 CLEARTEXT) in Centrifugo by setting `http_server.h2c_external` boolean configuration option to `true`.
 * Note also, that in case of using any kind load balancer before Centrifugo – make sure it supports WebSocket over HTTP/2 proxying. Haproxy and Envoy support it.
 
