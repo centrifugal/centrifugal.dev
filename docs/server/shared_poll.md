@@ -111,6 +111,8 @@ The outer signature string itself (`iat:exp:hmac_hex`) still uses `:` separators
 
 The keys are hashed in the order they appear in the request — no canonical sort. Your backend must sign over the keys in the same order it returns them to the client; the SDK forwards that order verbatim to the server, which verifies against the keys received in the `track()` call.
 
+Keys are joined with null bytes before hashing, so your backend must reject any requested key that contains a null byte (`\x00`) before signing. Otherwise a signature issued for a single key `"a\x00b"` would also be valid for the two keys `"a"` and `"b"`, letting a client track a key your backend never authorized. Centrifugo cannot detect this on its side: both key lists produce the same signature. In general, authorize each requested key explicitly (for example, check it against the keys the user is allowed to access) rather than with a prefix match on client-supplied strings.
+
 Your backend generates this signature when the client requests authorization for a set of keys. Centrifugo verifies the HMAC on every `track()` call and rejects requests with an invalid signature, or with a signature whose `exp` is more than 5 seconds in the past (a small fixed grace period for clock skew and in-flight requests). For *already-tracked* keys, an additional namespace-configurable window — `track_expired_extra_delay`, default 25s — lets the client refresh the signature before the server drops the keys from per-connection state. The two windows are independent: the 5s applies at signature-verify time, the 25s applies to server-side bookkeeping of keys already authorized.
 
 ### Backend signature generation
@@ -137,6 +139,8 @@ import TabItem from '@theme/TabItem';
 import hashlib, hmac, time
 
 def make_shared_poll_signature(secret, user_id, channel, keys, ttl):
+    if any("\x00" in k for k in keys):
+        raise ValueError("key must not contain null byte")
     now = int(time.time())
     exp = now + ttl
     kh = hashlib.sha256("\x00".join(keys).encode()).hexdigest()
@@ -152,6 +156,9 @@ def make_shared_poll_signature(secret, user_id, channel, keys, ttl):
 const crypto = require('crypto');
 
 function makeSharedPollSignature(secret, userId, channel, keys, ttl) {
+  if (keys.some((k) => k.includes('\x00'))) {
+    throw new Error('key must not contain null byte');
+  }
   const now = Math.floor(Date.now() / 1000);
   const exp = now + ttl;
   const kh = crypto.createHash('sha256').update(keys.join('\x00')).digest('hex');
@@ -168,19 +175,25 @@ function makeSharedPollSignature(secret, userId, channel, keys, ttl) {
 import (
 	"crypto/hmac"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
 )
 
-func makeSharedPollSignature(secret, userID, channel string, keys []string, ttl int) string {
+func makeSharedPollSignature(secret, userID, channel string, keys []string, ttl int) (string, error) {
+	for _, k := range keys {
+		if strings.IndexByte(k, 0) >= 0 {
+			return "", errors.New("key must not contain null byte")
+		}
+	}
 	now := time.Now().Unix()
 	exp := now + int64(ttl)
 	kh := sha256.Sum256([]byte(strings.Join(keys, "\x00")))
 	payload := fmt.Sprintf("%d\x00%d\x00%s\x00%s\x00%x", now, exp, userID, channel, kh)
 	mac := hmac.New(sha256.New, []byte(secret))
 	mac.Write([]byte(payload))
-	return fmt.Sprintf("%d:%d:%x", now, exp, mac.Sum(nil))
+	return fmt.Sprintf("%d:%d:%x", now, exp, mac.Sum(nil)), nil
 }
 ```
 
@@ -195,6 +208,11 @@ import java.security.MessageDigest;
 import java.util.HexFormat;
 
 public static String makeSharedPollSignature(String secret, String userId, String channel, String[] keys, int ttl) throws Exception {
+    for (String k : keys) {
+        if (k.indexOf('\0') >= 0) {
+            throw new IllegalArgumentException("key must not contain null byte");
+        }
+    }
     long now = System.currentTimeMillis() / 1000;
     long exp = now + ttl;
     String kh = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(String.join("\0", keys).getBytes(StandardCharsets.UTF_8)));
@@ -210,6 +228,11 @@ public static String makeSharedPollSignature(String secret, String userId, Strin
 
 ```php
 function makeSharedPollSignature(string $secret, string $userId, string $channel, array $keys, int $ttl): string {
+    foreach ($keys as $k) {
+        if (str_contains($k, "\x00")) {
+            throw new InvalidArgumentException('key must not contain null byte');
+        }
+    }
     $now = time();
     $exp = $now + $ttl;
     $kh = hash('sha256', implode("\x00", $keys));
@@ -226,6 +249,7 @@ require 'openssl'
 require 'digest'
 
 def make_shared_poll_signature(secret, user_id, channel, keys, ttl)
+  raise ArgumentError, 'key must not contain null byte' if keys.any? { |k| k.include?("\x00") }
   now = Time.now.to_i
   exp = now + ttl
   kh = Digest::SHA256.hexdigest(keys.join("\x00"))
