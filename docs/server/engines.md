@@ -176,6 +176,8 @@ How long presence is considered valid if not confirmed by active client connecti
 
 Keep it greater than `client.presence_update_interval` (default `"27s"`): connections confirm their presence once per that interval, so a shorter TTL lets presence expire between updates, and clients leave and join over and over. Centrifugo logs a warning at start if it is not. The same applies to `presence_manager.redis.presence_ttl`.
 
+Every Centrifugo node periodically sweeps expired presence: it removes a channel's expired entries and publishes their [leave messages](./channels.md#join_leave). Presence and [presence stats](./server_api.md#presence_stats) calls only leave expired entries out and don't write to Redis, so frequent calls on large channels add no write load. The sweep keeps an index of entries to expire, which takes about 30% more Redis memory for presence (about 75% more with `presence_hash_field_ttl`). In a Redis Cluster there is no sweep unless presence uses [sharded PUB/SUB partitions](../pro/scalability.md#redis-cluster-sharded-pubsub) or [channel state events](../pro/channel_events.md) of Centrifugo PRO: presence calls delete expired entries themselves, as before v6.11.0.
+
 ### `engine.redis.presence_hash_field_ttl`
 
 Boolean, default `false`.
