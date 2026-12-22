@@ -300,6 +300,7 @@ Since v6.11.0 the value of any string option in the configuration file may refer
 It works in JSON, YAML and TOML files, including lists of strings and arrays of objects.
 
 * Centrifugo does not start if the variable is not set or is empty. In `MapStringString` and `StringKeyValues` values an empty variable is allowed.
+* The value is put into the option as is. If it becomes a part of a URL, like a password in a Redis address or in a PostgreSQL DSN, special characters in it must be percent-encoded in the variable: for example, `p@ss/word` must be set as `p%40ss%2Fword`.
 * Numbers, booleans and durations can't be set this way. Use the environment variable of the option itself, like `CENTRIFUGO_CLIENT_CHANNEL_LIMIT`.
 * Only `${CENTRIFUGO_VAR_XXX}` is supported: no other names and no default values.
 * The environment variable of the option itself, like `CENTRIFUGO_CLIENT_TOKEN_HMAC_SECRET_KEY`, can't be set at the same time: Centrifugo does not start. So when you see a reference in the file you can be sure the value is not overridden by another environment variable. This also applies to `MapStringString` and `StringKeyValues` options. Command-line flags still have the highest priority.
