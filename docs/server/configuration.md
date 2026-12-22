@@ -277,6 +277,33 @@ Centrifugo supports extrapolating custom env variables in `StringKeyValues` valu
 }
 ```
 
+### Environment variables in option values
+
+Since v6.11.0 the value of any string option in the configuration file may refer to an environment variable whose name starts with `CENTRIFUGO_VAR_`. This keeps secrets out of the file, while the file still shows where a value comes from:
+
+```json title="config.json"
+{
+  "client": {
+    "token": {
+      "hmac_secret_key": "${CENTRIFUGO_VAR_TOKEN_SECRET}"
+    }
+  },
+  "proxies": [
+    {
+      "name": "backend",
+      "endpoint": "https://${CENTRIFUGO_VAR_BACKEND_HOST}/centrifugo/connect"
+    }
+  ]
+}
+```
+
+It works in JSON, YAML and TOML files, including lists of strings and arrays of objects.
+
+* Centrifugo does not start if the variable is not set or is empty. In `MapStringString` and `StringKeyValues` values an empty variable is allowed.
+* Numbers, booleans and durations can't be set this way. Use the environment variable of the option itself, like `CENTRIFUGO_CLIENT_CHANNEL_LIMIT`.
+* Only values in the configuration file are replaced, and only `${CENTRIFUGO_VAR_XXX}` is supported: no other names and no default values. Centrifugo logs a warning at start, and `centrifugo checkconfig` prints it, if a value looks like a reference but is not replaced.
+* If the environment variable of the option itself is set too, like `CENTRIFUGO_CLIENT_TOKEN_HMAC_SECRET_KEY`, it is used instead of the value in the file. The variable the file refers to must still be set.
+
 ### Array of objects
 
 Setting array of objects is straightforward in the config file:
@@ -299,6 +326,12 @@ CENTRIFUGO_CHANNEL_NAMESPACES='[{"name": "ns1"}, {"name": "ns2"}]' ./centrifugo
 ```
 
 This applies to other options which are arrays of objects.
+
+Options of one object of an array which has names, like namespaces and proxies, can be set too. The object must be in the configuration, and its name becomes a part of the variable name, in upper case and with `_` in place of `-` and `.`:
+
+```console
+CENTRIFUGO_CHANNEL_NAMESPACES_NS1_PRESENCE=true ./centrifugo
+```
 
 ### TLS config object
 
