@@ -111,7 +111,7 @@ http_api:
 
 ## OS environment variables
 
-Environment variables override configuration file options.
+Environment variables override configuration file options. The exception is an option which [refers to an environment variable](#environment-variables-in-option-values) in the file: setting it in both places is an error.
 
 Almost all Centrifugo options can be set over env in the format `CENTRIFUGO_<OPTION_NAME>`. Setting options over environment variables is mostly straightforward – you just prefix the option used in configuration file with `CENTRIFUGO_`, make it uppercase and replace nested levels with `_`.
 
@@ -301,8 +301,16 @@ It works in JSON, YAML and TOML files, including lists of strings and arrays of 
 
 * Centrifugo does not start if the variable is not set or is empty. In `MapStringString` and `StringKeyValues` values an empty variable is allowed.
 * Numbers, booleans and durations can't be set this way. Use the environment variable of the option itself, like `CENTRIFUGO_CLIENT_CHANNEL_LIMIT`.
-* Only values in the configuration file are replaced, and only `${CENTRIFUGO_VAR_XXX}` is supported: no other names and no default values. Centrifugo logs a warning at start, and `centrifugo checkconfig` prints it, if a value looks like a reference but is not replaced.
-* If the environment variable of the option itself is set too, like `CENTRIFUGO_CLIENT_TOKEN_HMAC_SECRET_KEY`, it is used instead of the value in the file. The variable the file refers to must still be set.
+* Only `${CENTRIFUGO_VAR_XXX}` is supported: no other names and no default values.
+* The environment variable of the option itself, like `CENTRIFUGO_CLIENT_TOKEN_HMAC_SECRET_KEY`, can't be set at the same time: Centrifugo does not start. So when you see a reference in the file you can be sure the value is not overridden by another environment variable. This also applies to `MapStringString` and `StringKeyValues` options. Command-line flags still have the highest priority.
+* In the environment variable of an option references are replaced only for `MapStringString` and `StringKeyValues` types.
+* Centrifugo logs a warning at start, and `centrifugo checkconfig` prints it, if a value looks like a reference but is not replaced.
+
+:::caution
+
+Before v6.11.0 a string option with the text `${CENTRIFUGO_VAR_XXX}` was used as is, and a map with references could be overridden by the environment variable of the option. When upgrading, make sure that the variables the file refers to are set, and that the options which refer to them are not set with their own variables.
+
+:::
 
 ### Array of objects
 
