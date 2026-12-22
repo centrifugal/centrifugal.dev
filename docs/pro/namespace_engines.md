@@ -96,4 +96,8 @@ And then enable it for namespace:
 }
 ```
 
-Presence managers are created when Centrifugo starts, so changing `presence_manager_name` of a namespace requires a restart: a configuration reload which changes it, or uses a presence manager added after the start, is refused and the current configuration stays. Presence is not moved to the new presence manager, it fills there as clients connect. With [channel state events](./channel_events.md) enabled, a presence manager can't be named `default`.
+With [channel state events](./channel_events.md) enabled, a presence manager can't be named `default`.
+
+## Changing the engine of a namespace
+
+Named brokers, [map brokers](./map_subscriptions.md) and presence managers are created when Centrifugo starts. Changing `broker_name`, `map.broker_name` or `presence_manager_name` of an existing namespace requires a restart: a configuration reload which changes one of them, or uses a broker or presence manager added after the start, is refused and the current configuration stays. Data is not moved: history, map state and presence start empty in the new one.
