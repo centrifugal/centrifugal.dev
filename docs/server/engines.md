@@ -865,6 +865,20 @@ Here is how raw mode may be enabled:
 
 If you publish to Centrifugo API with raw mode enabled – publication payloads will be simply published to Nats subject without any Centrifugo-specific wrapping too.
 
+:::caution
+
+In raw mode a channel name is a Nats subject (after applying `channel_replacements` and `prefix`). So a client which is allowed to choose a channel to subscribe to or publish into also chooses the Nats subject, including subjects used by other applications in the same Nats.
+
+Client permissions such as [allow_subscribe_for_client](./channels.md#allow_subscribe_for_client) and [allow_publish_for_client](./channels.md#allow_publish_for_client) are off by default. If you enable them, or use `allow_wildcards`, together with raw mode:
+
+* Restrict the permissions of the Nats user Centrifugo connects with, so that it has no access to subjects of other applications. This is the most reliable protection.
+* Set `raw_mode.prefix` if subjects for your channels share a common prefix, for example `public.` – then channels can't be mapped to subjects outside of it.
+* Use a strict [channel_regex](./channels.md#channel_regex) to limit the channel names clients can use.
+
+Alternatively, let your backend decide which channels a client can use – with [subscription tokens](./channel_token_auth.md) or [proxy](./proxy.md).
+
+:::
+
 :::tip
 
 Centrifugo PRO [per-namespace engines](../pro/namespace_engines.md) feature provides a way to use Nats raw mode only for specific channel namespace.  
