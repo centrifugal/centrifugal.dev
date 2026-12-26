@@ -461,6 +461,8 @@ curl --header "X-API-Key: <API_KEY>" \
 
 Paging works like Redis `SCAN`: a client subscribed during the whole paging is returned at least once, but may be returned on more than one page (deduplicate by client ID). Clients subscribing or unsubscribing while you page may or may not be returned. `limit` is approximate: a page may have more or fewer clients, and small channels come in one page.
 
+With Redis there is one exception: if a failover, a restart or resharding of Redis happens while you read the pages, some clients may be missing, without an error. Ordered pages, described below, continue correctly in this case. Clients whose presence Redis lost are missing from any presence read until their next presence update.
+
 In channels with [presence_ordered](./channels.md#presence_ordered), presence can be read ordered by join time: set `ordered` to get the oldest clients first, and add `reverse` to get the newest first. Ordered results come in `items` too, in order, each with the join time:
 
 ```bash
