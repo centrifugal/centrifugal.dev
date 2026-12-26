@@ -195,6 +195,21 @@ Enabling channel online presence adds some overhead since Centrifugo needs to ma
 
 See more details about [online presence design](../getting-started/design.md#online-presence-considerations).
 
+### presence_ordered
+
+`presence_ordered` (boolean, default `false`) – keep the join time of presence entries, so the [presence server API](./server_api.md#presence) can return clients ordered by join time (`ordered`, `reverse`), in exact and stable pages. Requires [presence](#presence).
+
+The join time is the time a client's presence entry was created, kept while the entry lives: presence updates of a subscribed client keep it, a client which unsubscribes and subscribes again gets a new one, and so does a client whose presence expired, not updated within the [presence TTL](./engines.md#engineredispresence_ttl).
+
+It costs one more Redis sorted set per channel, written when clients subscribe and unsubscribe, and one more cheap Redis command per presence update. It works with the memory, Redis, Nats and Postgres presence managers. With Redis, it is not available with [presence_hash_field_ttl](./engines.md#engineredispresence_hash_field_ttl), nor in Redis Cluster unless presence uses sharded PUB/SUB partitions or channel state events (both Centrifugo PRO): Centrifugo refuses to start with such a config.
+
+Turn it on only after all Centrifugo nodes run v6.11.0 or later: older nodes remove clients from presence but not from the join time order, and in a channel which never empties such members stay in Redis (reads skip them).
+
+Some things to know when changing the option on a running system (by a config reload):
+
+* Turned on for a channel which already has subscribers, they get a join time at their next presence update (within `client.presence_update_interval`). Until then ordered presence leaves them out.
+* Turned off, ordered presence requests are bad requests.
+
 ### join_leave
 
 `join_leave` (boolean, default `false`) – enable/disable sending join and leave messages when the client subscribes to a channel (unsubscribes from a channel). Join/leave event includes information about the connection that triggered an event – client ID, user ID, connection info, and channel info (similar to entry inside presence information).
@@ -207,7 +222,12 @@ Keep in mind that join/leave messages can generate a huge number of messages in 
 
 :::
 
-Join/leave messages distributed only with at most once delivery guarantee. 
+Join/leave messages distributed only with at most once delivery guarantee. They are not ordered with publications: a subscriber may get a publication of a client before the client's join, or the client's leave before its last publication.
+
+With [presence](#presence) on, join and leave follow the channel presence: a join is sent when a connection appears in presence, a leave when it disappears. With a Redis engine or presence manager this has some consequences:
+
+* A connection which disappears without unsubscribing (its Centrifugo node crashed or was killed) gets a leave once its presence expires: within [presence_ttl](./engines.md#engineredispresence_ttl) of the crash, as presence expires `presence_ttl` after its last update (33 to 60 seconds with the defaults). By then the client has usually reconnected with a new client ID, so subscribers see its new join before the old connection's leave. If you track members by user ID, count the user's connections rather than removing the user on a leave. There is no such leave in a Redis Cluster, unless presence uses [sharded PUB/SUB partitions](../pro/scalability.md#redis-cluster-sharded-pubsub) or [channel state events](../pro/channel_events.md) of Centrifugo PRO.
+* If Redis loses presence data (a restart without persistence, a failover to a replica which missed the latest writes), every connection still subscribed sends a join again on its next presence update, within `client.presence_update_interval`. In a channel with many subscribers this is a burst of messages like a reconnect of all of them.
 
 ### force_push_join_leave
 

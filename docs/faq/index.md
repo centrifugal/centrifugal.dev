@@ -204,9 +204,9 @@ No, join/leave events are only available in the client protocol. In most cases j
 
 ### How scalable is the online presence and join/leave features?
 
-Online presence is good for channels with a reasonably small number of active subscribers. As soon as there are tons of active subscribers, presence information becomes very expensive in terms of bandwidth (as it contains full information about all clients in a channel).
+The client protocol presence call returns all clients of a channel in one reply, so for clients it is good for channels with a reasonably small number of active subscribers. For large channels read presence from your backend with the server API [presence](../server/server_api.md#presence) method, which can return it in pages, optionally ordered by join time.
 
-There is `presence_stats` API method that can be helpful if you only need to know the number of clients (or unique users) in a channel. But in the case of the Redis engine even `presence_stats` call is not optimized for channels with more than several thousand active subscribers.
+The `presence_stats` API method returns the number of clients (and unique users) in a channel without reading the clients, which is cheap also for large channels.
 
 You may consider using a separate service to deal with presence status information that provides information in near real-time maybe with some reasonable approximation. Centrifugo PRO provides a [user status](../pro/user_status.md) feature which may fit your needs.
 
