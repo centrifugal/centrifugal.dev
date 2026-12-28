@@ -1,7 +1,7 @@
 ---
 title: "Presence and join/leave in one place"
 tags: [centrifugo, presence, redis]
-description: "Centrifugo v6.11.0 saves presence and sends join/leave events in one Redis call: more robust, and one round trip instead of two. Clients of a crashed server get a leave. Presence of large channels can be read page by page, sorted by join time if needed. Centrifugo PRO makes presence about twice cheaper."
+description: "Centrifugo v6.11.0 saves presence and sends join/leave events in one Redis call: more robust, and one round trip instead of two. A new option sends a leave for clients of a crashed server. Presence of large channels can be read page by page, sorted by join time if needed. Centrifugo PRO makes presence about twice cheaper."
 author: Alexander Emelin
 authorTitle: Founder of Centrifugal Labs
 authorImageURL: /img/alexander_emelin.jpeg
@@ -13,7 +13,7 @@ import PresenceJoinBeforeAfterDiagram from '@site/src/components/PresenceJoinBef
 import PresenceSweepDiagram from '@site/src/components/PresenceSweepDiagram';
 import PresenceGroupingDiagram from '@site/src/components/PresenceGroupingDiagram';
 
-Centrifugo can keep [presence](/docs/server/presence) of a channel, the list of clients subscribed to it right now, and send [join and leave events](/docs/server/channels#join_leave) when clients subscribe and unsubscribe. Starting from Centrifugo v6.11.0 the presence manager stores presence and publishes join/leave in one Redis call, which is more robust and takes one round trip instead of two. Clients of a crashed node now get a leave, and the presence server API reads large channels page by page, optionally ordered by join time.
+Centrifugo can keep [presence](/docs/server/presence) of a channel, the list of clients subscribed to it right now, and send [join and leave events](/docs/server/channels#join_leave) when clients subscribe and unsubscribe. Starting from Centrifugo v6.11.0 the presence manager stores presence and publishes join/leave in one Redis call, which is more robust and takes one round trip instead of two. A new option also sends leaves for clients of a crashed node, and the presence server API reads large channels page by page, optionally ordered by join time.
 
 <!--truncate-->
 
@@ -33,15 +33,19 @@ With Redis, one Lua script adds the client to presence and publishes the join, a
 
 <PresenceJoinBeforeAfterDiagram />
 
-Expired presence gets leaves too. Every Centrifugo node periodically sweeps expired presence: in one script call per channel, the sweep removes the channel's expired entries and publishes their leaves. When a node crashes, its clients' entries expire, and the other nodes publish their leaves. Several nodes sweep the same channels, but each call removes what it publishes, so a second call finds nothing and every leave is published once.
+By default expired presence works as before: clients of a crashed node disappear from presence after `presence_ttl`, without a leave, and Redis does no extra work for them.
+
+If your application needs those leaves, turn on the new [presence_leave_on_expire](/docs/server/engines#engineredispresence_leave_on_expire) option. Centrifugo nodes then periodically sweep expired presence: in one script call per channel, the sweep removes the channel's expired entries and publishes their leaves. When a node crashes, its clients' entries expire, and the other nodes publish their leaves. Nodes share this work, and each call removes what it publishes, so a second call finds nothing and every leave is published once.
 
 <PresenceSweepDiagram />
 
-Since the sweep removes expired entries, reads only skip them. Presence reads and presence stats no longer write (except in a Redis Cluster without the sweep, see below).
+With the sweep, reads only skip expired entries, so presence and presence stats calls no longer write to Redis.
 
 ## What changes for your application
 
-Clients of a crashed node now get a leave, within `presence_ttl` (default `60s`) of the crash. If Redis loses presence data, connections still subscribed send their join again on the next presence update. In Redis Cluster the sweep needs [sharded PUB/SUB partitions](/docs/pro/scalability#redis-cluster-sharded-pubsub) or [channel state events](/docs/pro/channel_state_events) of Centrifugo PRO; in a Redis Cluster without them presence works as before. The sweep's index takes about 30% more Redis memory for presence.
+Nothing needs to be changed. With the default configuration, the Redis cost of presence updates stays close to v6.10.
+
+With `presence_leave_on_expire`, clients of a crashed node get a leave, usually within 30 seconds after `presence_ttl` (default `60s`). If Redis loses presence data, connections still subscribed send their join again on the next presence update. The price is about 1.5 times the Redis CPU per presence update and about 30% more Redis memory for presence. That is why the option is off by default. It is not supported in Redis Cluster, except in Centrifugo PRO with [sharded PUB/SUB partitions](/docs/pro/scalability#redis-cluster-sharded-pubsub) or [channel state events](/docs/pro/channel_state_events).
 
 ## Reading large channels
 
@@ -58,7 +62,7 @@ curl --header "X-API-Key: <API_KEY>" \
 
 Each entry carries `joined_at`, the join time in Unix milliseconds. It is set when the client subscribes and kept by its presence updates, so a page shows how long each member has been in the channel. Ordered pages are exact: each has `limit` clients except the last, and no client is returned twice.
 
-Ordered presence costs one more Redis sorted set per channel, written when clients subscribe and unsubscribe. It works with the memory, Redis, Nats and Postgres presence managers. With Redis it is not available with `presence_hash_field_ttl`, nor in Redis Cluster without sharded PUB/SUB partitions or channel state events of Centrifugo PRO, and Centrifugo refuses to start with such a config.
+Ordered presence costs one more Redis sorted set per channel, written when clients subscribe and unsubscribe. It works with the memory, Redis, Nats and Postgres presence managers. With Redis it requires `presence_leave_on_expire`, and is not available with `presence_hash_field_ttl`, nor in Redis Cluster without sharded PUB/SUB partitions or channel state events of Centrifugo PRO. Centrifugo refuses to start with such a config.
 
 Paging and ordering are for your backend, through the server API: that is where we recommend reading the presence of large channels. We don't recommend exposing it to clients directly. The client protocol presence call keeps returning the whole channel in one reply, and paging or ordering are unlikely to be added to it.
 
@@ -84,8 +88,8 @@ With 64 operations in flight, CPU per operation drops by 37–53%, adding and re
 
 [Channel state events](/docs/pro/channel_state_events) (`occupied` and `vacated`) now run on top of the same presence manager, so their calls are grouped as well: with 256 operations in flight, 35–45% less CPU per operation in large channels.
 
-The new design also helps two Centrifugo PRO features. Since presence reads no longer write, [presence_read_from_replica](/docs/pro/scalability#read-presence-from-replica) works with Redis Sentinel in both presence storage modes, without `presence_hash_field_ttl`. And [sharded PUB/SUB](/docs/pro/scalability#redis-cluster-sharded-pubsub) options of the engine now apply to its presence manager: join and leave go over sharded PUB/SUB, and in Redis Cluster the sweep and ordered presence are available.
+The new design also helps two Centrifugo PRO features. Since presence reads don't write with `presence_leave_on_expire`, [presence_read_from_replica](/docs/pro/scalability#read-presence-from-replica) then works without `presence_hash_field_ttl` too. And [sharded PUB/SUB](/docs/pro/scalability#redis-cluster-sharded-pubsub) options of the engine now apply to its presence manager: join and leave go over sharded PUB/SUB, and in Redis Cluster `presence_leave_on_expire` and ordered presence are available.
 
 ## Summary
 
-Presence and join/leave are now changed by one Redis call: more robust, and one round trip instead of two. Clients of crashed nodes get a leave, presence reads stop writing, and the server API reads large channels page by page, optionally in join order. Centrifugo PRO groups presence calls of many clients, which halves their cost. See [channels](/docs/server/channels#join_leave) and [presence](/docs/server/presence) docs for the details.
+Presence and join/leave are now changed by one Redis call: more robust, and one round trip instead of two. Clients of crashed nodes can get a leave with a new option, and the server API reads large channels page by page, optionally in join order. Centrifugo PRO groups presence calls of many clients, which halves their cost. See [channels](/docs/server/channels#join_leave) and [presence](/docs/server/presence) docs for the details.

@@ -174,9 +174,31 @@ Duration, default `"60s"`.
 
 How long presence is considered valid if not confirmed by active client connection.
 
-Keep it greater than `client.presence_update_interval` (default `"27s"`): connections confirm their presence once per that interval, so a shorter TTL lets presence expire between updates, and clients leave and join over and over. Centrifugo logs a warning at start if it is not. The same applies to `presence_manager.redis.presence_ttl`.
+Keep it greater than `client.presence_update_interval` (default `"27s"`): connections confirm their presence once per that interval, so with a shorter TTL clients disappear from presence between updates (with `presence_leave_on_expire` they leave and join over and over). Centrifugo logs a warning at start if it is not. The same applies to `presence_manager.redis.presence_ttl`.
 
-Every Centrifugo node periodically sweeps expired presence: it removes a channel's expired entries and publishes their [leave messages](./channels.md#join_leave). Presence and [presence stats](./server_api.md#presence_stats) calls only leave expired entries out and don't write to Redis, so frequent calls on large channels add no write load. The sweep keeps an index of entries to expire, which takes about 30% more Redis memory for presence (about 75% more with `presence_hash_field_ttl`). In a Redis Cluster there is no sweep unless presence uses [sharded PUB/SUB partitions](../pro/scalability.md#redis-cluster-sharded-pubsub) or [channel state events](../pro/channel_events.md) of Centrifugo PRO: presence calls delete expired entries themselves, as before v6.11.0.
+Expired clients are never returned by presence and [presence stats](./server_api.md#presence_stats) calls. By default these calls also delete expired entries from Redis (pages of a paginated call only leave them out), and Redis removes a channel's presence when nobody updated it for `presence_ttl`. No [leave messages](./channels.md#join_leave) are sent for expired clients, see [presence_leave_on_expire](#engineredispresence_leave_on_expire).
+
+### `engine.redis.presence_leave_on_expire`
+
+Boolean, default `false`. Available since Centrifugo v6.11.0.
+
+Publishes [leave messages](./channels.md#join_leave) for clients whose presence expired, for example because their Centrifugo node crashed or was killed. By default such clients just disappear from presence. Also required to use [ordered presence](./channels.md#presence_ordered) with Redis.
+
+With the option, Centrifugo nodes look for expired presence in the background, remove it and publish the leaves. A leave usually comes within 30 seconds after `presence_ttl`. Delivery is at most once, as for all join and leave messages.
+
+What it costs:
+
+* Every presence update takes about 1.5 times the Redis CPU. This grows with the number of clients in channels with presence, as each updates its presence once per `client.presence_update_interval`.
+* Presence takes about 30% more Redis memory (about 75% more with `presence_hash_field_ttl`).
+* The background check is a small load. Nodes share it, so it does not grow with the number of Centrifugo nodes. In Centrifugo PRO it grows with the number of sharded PUB/SUB partitions.
+
+With the option, presence and presence stats calls don't write to Redis.
+
+Turn it on for all nodes: a node without it deletes expired presence without a leave when it reads presence. When you turn it off together with `presence_hash_field_ttl` in use, presence calls may return clients of nodes which crashed shortly before for up to about an hour.
+
+The option is not supported in Redis Cluster: Centrifugo refuses to start with it. Centrifugo PRO supports it there with [sharded PUB/SUB partitions](../pro/scalability.md#redis-cluster-sharded-pubsub) or [channel state events](../pro/channel_events.md).
+
+A separate Redis presence manager has the same option: `presence_manager.redis.presence_leave_on_expire`.
 
 ### `engine.redis.presence_hash_field_ttl`
 
@@ -522,7 +544,7 @@ This means that you can just use Redis Cluster address in the same way as you wo
 }
 ```
 
-[Ordered presence](./channels.md#presence_ordered) is not available in Redis Cluster unless presence uses sharded PUB/SUB partitions or channel state events (both Centrifugo PRO): Centrifugo refuses to start with it otherwise.
+[Ordered presence](./channels.md#presence_ordered) and [presence_leave_on_expire](#engineredispresence_leave_on_expire) are not supported in Redis Cluster: Centrifugo refuses to start with them. Centrifugo PRO supports both there with sharded PUB/SUB partitions or channel state events.
 
 It's possible to provide more Redis Cluster seed nodes using `addr` param of Redis URL (`redis://127.0.0.1:6380?addr=127.0.0.1:6381&addr=127.0.0.1:6382`)
 
