@@ -12,7 +12,13 @@ hide_table_of_contents: false
 import PresenceJoinBeforeAfterDiagram from '@site/src/components/PresenceJoinBeforeAfterDiagram';
 import PresenceSweepDiagram from '@site/src/components/PresenceSweepDiagram';
 
-Centrifugo can keep [presence](/docs/server/presence) of a channel, the list of clients subscribed to it right now, and send [join and leave events](/docs/server/channels#join_leave) when clients subscribe and unsubscribe. Starting from Centrifugo v6.11.0 the presence manager stores presence and publishes join/leave in one Redis call, which is more robust and takes one round trip instead of two. A new option also sends leaves for clients of a crashed node, and the presence server API reads large channels page by page, optionally ordered by join time.
+Centrifugo can keep [presence](/docs/server/presence) of a channel, the list of clients subscribed to it right now, and send [join and leave events](/docs/server/channels#join_leave) when clients subscribe and unsubscribe. Centrifugo v6.11.0 improves this in three ways:
+
+* **A better design.** Presence and its join or leave event are now changed together. With Redis it is one call instead of two, so one can't happen without the other.
+* **Presence page by page.** The server API can read the presence of large channels in pages.
+* **Ordered presence.** The server API can return clients by join time, oldest or newest first.
+
+There is also a new option to send leaves for clients of a crashed node.
 
 <!--truncate-->
 
@@ -28,9 +34,19 @@ Expired entries were removed by whoever read presence next: the presence call an
 
 Presence and join/leave now sit behind one interface, the presence manager. Before, they were split: presence lived in the presence manager, join/leave in the broker. Now the presence manager is responsible for both, so it can change presence and send the event together.
 
-With Redis, one Lua script adds the client to presence and publishes the join, and another removes it and publishes the leave. Both happen or neither does, and subscribe and unsubscribe take one round trip to Redis instead of two. Delivery of join and leave to subscribers stays at most once, as before.
+With Redis, one Lua script adds the client to presence and publishes the join, and another removes it and publishes the leave. Both happen or neither does. Delivery of join and leave to subscribers stays at most once, as before.
 
 <PresenceJoinBeforeAfterDiagram />
+
+Round trips to Redis for presence and join/leave, for one client in one channel:
+
+| | v6.10 | v6.11 |
+|---|---|---|
+| Subscribe: add to presence, send join | 2 | **1** |
+| Unsubscribe or disconnect: remove from presence, send leave | 2 | **1** |
+| Periodic presence update | 1 | 1 |
+
+The two calls were made one after another. So if a round trip to Redis takes 1 ms, this part of a subscribe took about 2 ms, and now takes about 1 ms.
 
 By default expired presence works as before: clients of a crashed node disappear from presence after `presence_ttl`, without a leave, and Redis does no extra work for them.
 
@@ -55,9 +71,11 @@ See the upgrade notes in the [v6.11.0 release](https://github.com/centrifugal/ce
 
 With `presence_leave_on_expire`, clients of a crashed node get a leave, usually within 30 seconds after `presence_ttl` (default `60s`). If Redis loses presence data, connections still subscribed send their join again on the next presence update. The price is about 1.5 times the Redis CPU per presence update and about 30% more Redis memory for presence. That is why the option is off by default. It is not supported in Redis Cluster, except in Centrifugo PRO with [sharded PUB/SUB partitions](/docs/pro/scalability#redis-cluster-sharded-pubsub) or [channel state events](/docs/pro/channel_state_events).
 
-## Reading large channels
+## Presence page by page
 
 Returning a big channel's presence in one response does not scale, so the [presence server API](/docs/server/server_api#presence) now reads it in pages. Set `limit`, then pass the `next_cursor` of each response as `cursor` of the next request, until `next_cursor` is empty. These pages work like Redis `SCAN`: a client present during the whole paging is returned at least once, possibly twice, so deduplicate by client ID.
+
+## Ordered presence
 
 Some applications need an order, for example to show the first members of a room or the latest arrivals. For them there is a new channel option, [presence_ordered](/docs/server/channels#presence_ordered). With it, Centrifugo keeps the time each client joined, and a presence request with `ordered` returns clients oldest first, or newest first with `reverse`:
 
