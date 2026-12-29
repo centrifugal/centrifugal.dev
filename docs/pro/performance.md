@@ -156,6 +156,15 @@ CPU usage of 10,000 idle connections, each subscribed to 10 channels with `force
 
 About 10.6% of a core in Centrifugo here is the cost of the connections themselves. Without it, position checks take about 3x less CPU in Centrifugo PRO.
 
+When each client has only one channel, the gain is in Redis, and CPU usage of Centrifugo is about the same. This is Redis CPU usage with 50,000 idle connections (on another, faster machine), in percent of a core:
+
+| | Centrifugo OSS | Centrifugo PRO | Centrifugo PRO with `shared_position_sync` |
+|---|---|---|---|
+| All clients in one channel | 2% | 0.5% (**4x less**) | 0.1% |
+| Each client in its own channel | 2.1% | 1.1% (**2x less**) | 1.1% |
+
+`shared_position_sync` helps when a channel has many subscribers on one node, and changes nothing when each client has its own channel.
+
 With Redis Cluster this needs [sharded PUB/SUB](./scalability.md#redis-cluster-sharded-pubsub).
 
 ## Faster HTTP proxy

@@ -92,7 +92,7 @@ const data = [
             },
             {
                 name: 'Performance optimizations', pro: true, link: '/docs/pro/performance',
-                description: 'The same load with fewer resources: 2x less CPU and 2.5x less memory for idle connections, about half the CPU for presence, 3x less CPU for position checks, 5x less CPU for broadcasts.',
+                description: 'The same load with fewer resources: 2x less CPU and 2.5x less memory for idle connections, up to 2x less CPU for presence, up to 3x less CPU for position checks, 5x less CPU for broadcasts.',
             },
             {
                 name: 'Sharded PUB/SUB for Redis Cluster', pro: true, link: '/docs/pro/scalability#redis-cluster-sharded-pubsub',
