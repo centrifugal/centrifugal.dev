@@ -1,5 +1,5 @@
 ---
-description: "Centrifugo PRO delivers faster HTTP/GRPC API, faster broadcast and batch publishing, optimized proxy, faster JWT decoding, and WebSocket compression improvements to reduce CPU and latency."
+description: "Centrifugo PRO delivers faster HTTP/GRPC API, faster broadcast and batch publishing, cheaper presence, optimized proxy, faster JWT decoding, and WebSocket compression improvements to reduce CPU and latency."
 id: performance
 title: Faster performance
 ---
@@ -113,6 +113,50 @@ Measured against Centrifugo OSS on the same machine, with Redis, 256-byte payloa
 Batches in Centrifugo OSS here run with `"parallel": true`, its fastest mode. Without it, Centrifugo OSS publishes one command after another and waits for a Redis round trip for each: a batch of 100 took 13 ms with Redis on the same machine and 365 ms with a 3 ms round trip. Centrifugo PRO sends the publications of a batch to Redis in one call, with or without `parallel`.
 
 The effect is larger when a call carries many publications, and for single publications it grows with load. It also depends on the broker setup – for example, with Redis Cluster without sharded PUB/SUB the gain is smaller, since publications to different channels can not share one Redis call. Under load, a single publication may wait a little for others, which adds up to 250 microseconds to its latency; the latency of a broadcast with history may also increase slightly, since one broker call carrying many channels takes Redis longer than a single publish.
+
+## Cheaper presence
+
+New in Centrifugo PRO v6.11.0
+
+[Presence](../server/presence.md) and [join/leave messages](../server/channels.md#join_leave) with Redis cost much less CPU in Centrifugo PRO, both in Centrifugo and in Redis. There is nothing to configure.
+
+Connections update their presence periodically, so channels with presence use CPU also when nothing happens in them. This is the CPU usage of 10,000 idle connections, each subscribed to 10 channels with presence (10,000 channels, 10 subscribers in each), with default options:
+
+| | before (v6.10.6) | Centrifugo PRO v6.11.0 |
+|---|---|---|
+| Centrifugo | 28% of a core | 15% of a core (**1.9x less**) |
+| Redis | 14% of a core | 6–7% of a core (**2.1x less**) |
+
+About 9% of a core here is the cost of the connections themselves. Without it, presence takes 3x less CPU in Centrifugo.
+
+Under load, such as when many clients connect at the same time, CPU per operation and maximum throughput change this way (Redis on one core, a 0.6 ms round trip to it, 256 concurrent operations):
+
+| | Redis CPU | Centrifugo CPU | throughput |
+|---|---|---|---|
+| add presence (with join) | 7.7 → 3.9 µs (**2x less**) | 6.8 → 3.3 µs (**2.1x less**) | 105k → 183k/s |
+| update presence | 6.5 → 2.3 µs (**2.8x less**) | 4.0 → 3.1 µs (**1.3x less**) | 154k → 244k/s |
+| remove presence (with leave) | 5.9 → 3.3 µs (**1.8x less**) | 6.7 → 3.1 µs (**2.2x less**) | 124k → 207k/s |
+
+[Channel state events](./channel_events.md) also use 35–45% less CPU per operation in large channels under load.
+
+The gain for idle connections grows with the number of channels a client has, and is small when clients have only one channel. With Redis Cluster the gain is smaller without [sharded PUB/SUB](./scalability.md#redis-cluster-sharded-pubsub).
+
+## Cheaper position checks
+
+New in Centrifugo PRO v6.11.0
+
+Centrifugo periodically checks that subscribers of channels with positioning or [recovery](../server/history_and_recovery.md) did not lose messages. These checks use CPU also when nothing is published. With Redis they cost much less in Centrifugo PRO, with nothing to configure, and even less with [shared_position_sync](./scalability.md#shared-position-sync) turned on.
+
+CPU usage of 10,000 idle connections, each subscribed to 10 channels with `force_positioning` (10,000 channels, 10 subscribers in each), in percent of a core:
+
+| | Centrifugo OSS | Centrifugo PRO | Centrifugo PRO with `shared_position_sync` |
+|---|---|---|---|
+| Centrifugo | 21% | 14% | 12% |
+| Redis | 6.9% | 2% (**3.4x less**) | 0.6% (**11x less**) |
+
+About 10.6% of a core in Centrifugo here is the cost of the connections themselves. Without it, position checks take about 3x less CPU in Centrifugo PRO.
+
+With Redis Cluster this needs [sharded PUB/SUB](./scalability.md#redis-cluster-sharded-pubsub).
 
 ## Faster HTTP proxy
 

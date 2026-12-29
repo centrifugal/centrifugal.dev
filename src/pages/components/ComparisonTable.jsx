@@ -21,6 +21,10 @@ const data = [
                 description: 'Instant initial data via cached items, delta compression, notification fast path for near-instant updates, and adaptive backpressure. A standalone relay server to centralize backend polling is in progress and not yet officially supported.',
             },
             { name: 'Presence & join/leave events', oss: true, pro: true },
+            {
+                name: 'Presence enhancements', pro: true, link: '/docs/pro/scalability#redis-cluster-sharded-pubsub',
+                description: 'Presence ordered by join time and leave events for clients of crashed nodes in Redis Cluster, and presence reads from Redis replicas.',
+            },
             { name: 'Delta compression, client-side publication filtering by tags', oss: true, pro: true },
             {
                 name: 'Server-side publication tags filter', pro: true, link: '/docs/pro/server_tags_filter',
@@ -83,8 +87,12 @@ const data = [
                 description: 'Merge identical parallel requests to history, presence, or presence stats into one real network request. Particularly effective during massive reconnect scenarios.',
             },
             {
+                name: 'Gap repair & spread recovery', pro: true, link: '/docs/pro/scalability#gap-repair',
+                description: 'Fill gaps after lost broker messages before subscribers notice them, and spread the remaining recoveries over time, so a short network problem does not turn into a load spike.',
+            },
+            {
                 name: 'Performance optimizations', pro: true, link: '/docs/pro/performance',
-                description: 'Batch periodic client events (ping, presence updates) to reduce CPU usage and system calls, and cut memory per connection. 2x less CPU and 2.5x less memory for idle connections.',
+                description: 'The same load with fewer resources: 2x less CPU and 2.5x less memory for idle connections, about half the CPU for presence, 3x less CPU for position checks, 5x less CPU for broadcasts.',
             },
             {
                 name: 'Sharded PUB/SUB for Redis Cluster', pro: true, link: '/docs/pro/scalability#redis-cluster-sharded-pubsub',

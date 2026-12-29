@@ -11,7 +11,6 @@ hide_table_of_contents: false
 
 import PresenceJoinBeforeAfterDiagram from '@site/src/components/PresenceJoinBeforeAfterDiagram';
 import PresenceSweepDiagram from '@site/src/components/PresenceSweepDiagram';
-import PresenceGroupingDiagram from '@site/src/components/PresenceGroupingDiagram';
 
 Centrifugo can keep [presence](/docs/server/presence) of a channel, the list of clients subscribed to it right now, and send [join and leave events](/docs/server/channels#join_leave) when clients subscribe and unsubscribe. Starting from Centrifugo v6.11.0 the presence manager stores presence and publishes join/leave in one Redis call, which is more robust and takes one round trip instead of two. A new option also sends leaves for clients of a crashed node, and the presence server API reads large channels page by page, optionally ordered by join time.
 
@@ -66,15 +65,13 @@ Ordered presence costs one more Redis sorted set per channel, written when clien
 
 Paging and ordering are for your backend, through the server API: that is where we recommend reading the presence of large channels. We don't recommend exposing it to clients directly. The client protocol presence call keeps returning the whole channel in one reply, and paging or ordering are unlikely to be added to it.
 
-## Centrifugo PRO: presence calls in groups
+## Centrifugo PRO: presence at half the cost
 
-In Centrifugo every presence change is one script call for one client in one channel. Centrifugo PRO sends them in groups: while two calls are in flight, new ones wait (at most 250 µs) and then go together as one script call, with up to 256 clients in many channels. A node with nothing in flight sends a call at once, so grouping adds no latency at low load. Joins or leaves of one channel from one call go out as one PUB/SUB message.
+Centrifugo PRO v6.11.0 makes presence and join/leave with Redis much cheaper. There is nothing to configure: it works after the upgrade.
 
-<PresenceGroupingDiagram />
+Connections update their presence periodically, so channels with presence use CPU also when nothing happens in them. With 10,000 idle connections, each subscribed to 10 channels with presence, CPU usage dropped from 28% to 15% of a core in Centrifugo, and from 14% to 6–7% in Redis.
 
-Clients' own work is grouped too. A client's periodic presence update covers all its channels in one call, and a disconnecting client removes its presence from all channels in one call.
-
-Grouping saves on both sides: Redis runs one script and its per-call work once for many clients, and Centrifugo sends and parses one request instead of many. Measured on Linux, with Redis on one core, a 0.6 ms round trip to it and 256 operations in flight, CPU per operation and throughput before and after v6.11.0:
+Under load the difference is larger. Measured on Linux, with Redis on one core, a 0.6 ms round trip to it and 256 concurrent operations, CPU per operation and throughput before and after v6.11.0:
 
 | operation | Redis CPU | Centrifugo CPU | throughput |
 |---|---|---|---|
@@ -84,12 +81,14 @@ Grouping saves on both sides: Redis runs one script and its per-call work once f
 
 Redis spends 44–65% less CPU per operation.
 
-With 64 operations in flight, CPU per operation drops by 37–53%, adding and removing presence go from about 40k/s to 66–68k/s, and updating presence stays at about 70k/s. With up to 64 updates in flight, a client in 8 channels, updating its presence in one call instead of one per channel, uses 1.5–3x less CPU for it, and the update takes 1–4 ms instead of 6–8 ms.
+With 64 concurrent operations, CPU per operation drops by 37–53%, adding and removing presence go from about 40k/s to 66–68k/s, and updating presence stays at about 70k/s. A client in 8 channels uses 1.5–3x less CPU to update its presence, and the update takes 1–4 ms instead of 6–8 ms.
 
-[Channel state events](/docs/pro/channel_state_events) (`occupied` and `vacated`) now run on top of the same presence manager, so their calls are grouped as well: with 256 operations in flight, 35–45% less CPU per operation in large channels.
+[Channel state events](/docs/pro/channel_state_events) (`occupied` and `vacated`) also take 35–45% less CPU per operation in large channels.
 
-The new design also helps two Centrifugo PRO features. Since presence reads don't write with `presence_leave_on_expire`, [presence_read_from_replica](/docs/pro/scalability#read-presence-from-replica) then works without `presence_hash_field_ttl` too. And [sharded PUB/SUB](/docs/pro/scalability#redis-cluster-sharded-pubsub) options of the engine now apply to its presence manager: join and leave go over sharded PUB/SUB, and in Redis Cluster `presence_leave_on_expire` and ordered presence are available.
+The gain for idle connections is small when clients have only one channel, and with Redis Cluster it is smaller without sharded PUB/SUB.
+
+Two other Centrifugo PRO features got better too. [presence_read_from_replica](/docs/pro/scalability#read-presence-from-replica) now also works with `presence_leave_on_expire`, without `presence_hash_field_ttl`. And [sharded PUB/SUB](/docs/pro/scalability#redis-cluster-sharded-pubsub) options of the engine now apply to join and leave, so `presence_leave_on_expire` and ordered presence are available in Redis Cluster.
 
 ## Summary
 
-Presence and join/leave are now changed by one Redis call: more robust, and one round trip instead of two. Clients of crashed nodes can get a leave with a new option, and the server API reads large channels page by page, optionally in join order. Centrifugo PRO groups presence calls of many clients, which halves their cost. See [channels](/docs/server/channels#join_leave) and [presence](/docs/server/presence) docs for the details.
+Presence and join/leave are now changed by one Redis call: more robust, and one round trip instead of two. Clients of crashed nodes can get a leave with a new option, and the server API reads large channels page by page, optionally in join order. Centrifugo PRO makes presence about twice cheaper. See [channels](/docs/server/channels#join_leave) and [presence](/docs/server/presence) docs for the details.
