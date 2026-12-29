@@ -22,7 +22,7 @@ This feature is **in the preview state now**. We still need some time before it 
 
 :::
 
-To enable the feature presence must be kept in Redis: use the `redis` engine, or a separate `redis` presence manager. Also, only channels with `presence` enabled may deliver channel state notifications. When enabling the channel state proxy, Centrifugo PRO starts using another approach to create Redis keys for presence for namespaces where channel state events are enabled; this is an important implementation detail.
+To enable the feature presence must be kept in Redis: use the `redis` engine, or a separate `redis` presence manager. Also, only channels with `presence` enabled may deliver channel state notifications. With Redis Cluster, or with several Redis shards, enabling the channel state proxy changes where the presence manager keeps presence in Redis – for all its channels, not only for namespaces with channel state events. Presence written before is not seen after the change: it fills again as clients update their presence, within about 25 seconds by default.
 
 :::caution
 
@@ -102,7 +102,9 @@ When the last subscriber leaves a channel, Centrifugo PRO delays the `vacated` e
 
 :::caution
 
-`num_partitions` must not be changed after the system is already operating with active channels. Changing it alters the channel-to-partition mapping, which means existing state in Redis (presence data, pending vacated events, event streams) becomes orphaned on old partitions. This will result in missed `vacated` events for currently occupied channels and possible spurious `occupied`/`vacated` pairs as clients reconnect. The system will recover as clients reconnect and rebuild presence state, but channels where all clients have already disconnected will never receive a `vacated` event. If this is acceptable, the change can be made while the system operates. Otherwise, plan the value before going to production and keep it fixed.
+`num_partitions` must not be changed after the system is already operating with active channels. Changing it alters the channel-to-partition mapping, which means existing state in Redis (presence data, pending vacated events, event streams) becomes orphaned on old partitions. This will result in missed `vacated` events for currently occupied channels and possible spurious `occupied`/`vacated` pairs as clients reconnect. A channel which had clients during the change may also get a late `vacated` from its old partition after the `occupied` from the new one: your backend then sees it as vacated while it has clients, until it empties and is occupied again. Channels where all clients have already disconnected may never receive a `vacated` event. If this is acceptable, the change can be made while the system operates. Otherwise, plan the value before going to production and keep it fixed.
+
+The same applies to moving a namespace with channel state events to another presence manager (`presence_manager_name`).
 
 :::
 

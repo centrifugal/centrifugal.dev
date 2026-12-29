@@ -437,11 +437,75 @@ Example response:
 }
 ```
 
+For large channels, presence can be read in pages: set `limit`, then pass the `next_cursor` of each response as `cursor` of the next request, until `next_cursor` is empty. Pages come in `items` (the `presence` map stays empty), a list of [`PresenceItem`](#presenceitem). The cursor is opaque: pass it exactly as received, never build or change it, as its format may change between versions:
+
+```bash
+curl --header "X-API-Key: <API_KEY>" \
+  --request POST \
+  --data '{"channel": "chat", "limit": 1000}' \
+  http://localhost:8000/api/presence
+```
+
+```json
+{
+    "result": {
+        "presence": {},
+        "items": [
+            {"info": {"client": "c54313b2-0442-499a-a70c-051f8588020f", "user": "42"}},
+            {"info": {"client": "adad13b1-0442-499a-a70c-051f858802da", "user": "42"}}
+        ],
+        "next_cursor": "..."
+    }
+}
+```
+
+Paging works like Redis `SCAN`: a client subscribed during the whole paging is returned at least once, but may be returned on more than one page (deduplicate by client ID). Clients subscribing or unsubscribing while you page may or may not be returned. `limit` is approximate: a page may have more or fewer clients, and small channels come in one page.
+
+With Redis there is one exception: if a failover, a restart or resharding of Redis happens while you read the pages, some clients may be missing, without an error. Ordered pages, described below, continue correctly in this case. Clients whose presence Redis lost are missing from any presence read until their next presence update.
+
+In channels with [presence_ordered](./channels.md#presence_ordered), presence can be read ordered by join time: set `ordered` to get the oldest clients first, and add `reverse` to get the newest first. Ordered results come in `items` too, in order, each with the join time:
+
+```bash
+curl --header "X-API-Key: <API_KEY>" \
+  --request POST \
+  --data '{"channel": "chat", "ordered": true, "reverse": true, "limit": 2}' \
+  http://localhost:8000/api/presence
+```
+
+```json
+{
+    "result": {
+        "presence": {},
+        "items": [
+            {
+                "info": {"client": "adad13b1-0442-499a-a70c-051f858802da", "user": "42"},
+                "joined_at": 1796451100512
+            },
+            {
+                "info": {"client": "c54313b2-0442-499a-a70c-051f8588020f", "user": "42"},
+                "joined_at": 1796451093001
+            }
+        ],
+        "next_cursor": "..."
+    }
+}
+```
+
+Ordered pages are exact: each has `limit` clients, except the last one (or, rarely, a page which skipped many expired entries: keep paging while `next_cursor` is set). No client is returned twice, and paging is stable while clients come and go: a client subscribed during the whole paging is returned exactly once, a client which unsubscribed is not returned after that, and new clients come at the end of an oldest-first paging. The cursor is opaque, as for unordered pages, and only continues an ordered paging in the same direction.
+
+`joined_at` is the time (Unix milliseconds) the client's presence entry was created, kept while it lives: a client which unsubscribes and subscribes again, or whose presence expired (its connection was lost), gets a new one. Clients which joined in the same millisecond are ordered by client ID.
+
+An ordered request for a channel without `presence_ordered` is a bad request, and so is a `next_cursor` of an unordered paging passed to an ordered request, or the reverse. Pass a cursor only to the kind of request, and the direction, which returned it: other misuse is not always detected and gives unspecified results.
+
 #### PresenceRequest
 
 | Field name | Field type | Required | Description                           |
 |------------|------------|----------|---------------------------------------|
 | `channel`  | `string`   | yes      | Name of channel to call presence from |
+| `limit`    | `int`      | no       | Approximate number of clients per page, returned in `items`. `0` (default) returns all clients at once in `presence`, without paging |
+| `cursor`   | `string`   | no       | `next_cursor` of the previous page, passed as is (opaque); empty for the first page. Ignored without `limit` |
+| `ordered`  | `bool`     | no       | Return clients ordered by join time, oldest first, in `items`. Only for channels with [presence_ordered](./channels.md#presence_ordered). With `limit`, pages are exact |
+| `reverse`  | `bool`     | no       | With `ordered`: newest first |
 
 #### PresenceResponse
 
@@ -454,7 +518,16 @@ Example response:
 
 | Field name | Field type              | Required | Description                             |
 |------------|-------------------------|----------|-----------------------------------------|
-| `presence` | `map[string]ClientInfo` | yes      | Map where key is client ID and value is [`ClientInfo`](#clientinfo) |
+| `presence` | `map[string]ClientInfo` | yes      | Map where key is client ID and value is [`ClientInfo`](#clientinfo). Empty with `limit` or `ordered` |
+| `next_cursor` | `string` | no | Opaque cursor of the next page. Empty on the last page, and when `limit` is not set |
+| `items` | [`[]PresenceItem`](#presenceitem) | yes | Clients of a request with `limit` or `ordered`: a page, in join time order with `ordered`. Empty (`[]`) without both, and on an empty page |
+
+#### PresenceItem
+
+| Field name  | Field type                  | Required | Description |
+|-------------|-----------------------------|----------|-------------|
+| `info`      | [`ClientInfo`](#clientinfo) | yes      | Client information |
+| `joined_at` | `int64`                     | no       | Join time, Unix milliseconds. Set with `ordered` |
 
 #### ClientInfo
 
