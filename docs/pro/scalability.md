@@ -198,7 +198,7 @@ To read presence information from replica you need to enable `replica_client` in
 }
 ```
 
-Centrifugo PRO will automatically move presence read operations to discovered replica.
+Centrifugo PRO will automatically move presence read operations to discovered replica. The exception is [reading presence page by page](../server/server_api.md#presence) without `ordered`: these pages are always read from the primary, because a cursor works only on the Redis node which returned it.
 
 The same may be used when configuring a separate Redis Presence Manager.
 
