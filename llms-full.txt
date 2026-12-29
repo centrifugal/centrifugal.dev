@@ -492,7 +492,7 @@ It is recommended to design an application in a way that users don't even notice
 
 Online presence in a channel is designed to be eventually consistent. It will return the correct state most of the time. But when using Redis engine, due to network failures and the unexpected shutdown of a Centrifugo node, there are chances that clients can be present in a presence for up to one minute more (until the presence entry expires).
 
-Also, channel presence does not scale well for channels with a lot of active subscribers. This is due to the fact that presence returns the entire snapshot of all clients in a channel – as soon as the number of active subscribers grows, the response size becomes larger. In some cases, the `presence_stats` API call can be sufficient to avoid receiving the entire presence state.
+Also, the client protocol presence call returns the entire snapshot of all clients in a channel – as soon as the number of active subscribers grows, the response size becomes larger. For large channels read presence from your backend with the server API [presence](../server/server_api.md#presence) method, in pages, or use `presence_stats` when the number of clients is enough.
 
 ## Scalability considerations
 
@@ -4067,7 +4067,7 @@ After configuring, restart Centrifugo and go to [http://localhost:8000](http://l
 
 :::tip
 
-Although there is a password based authentication, a good advice is to also protect the admin endpoint at the infrastructure level in production – for example with firewall rules, by keeping it on a private network, or behind an authenticating reverse proxy. Centrifugo additionally throttles repeated failed password attempts per client IP as a best-effort defense against brute-force (a valid login is not affected, even during an attack), but this is defense in depth and not a substitute for restricting access to the endpoint.
+Although there is a password based authentication, a good advice is to also protect the admin endpoint at the infrastructure level in production – for example with firewall rules, by keeping it on a private network, or behind an authenticating reverse proxy. Centrifugo additionally throttles repeated failed password attempts per client IP as a best-effort defense against brute-force (a login from another address is not affected), but this is defense in depth and not a substitute for restricting access to the endpoint.
 
 :::
 
@@ -5719,6 +5719,21 @@ Enabling channel online presence adds some overhead since Centrifugo needs to ma
 
 See more details about [online presence design](../getting-started/design.md#online-presence-considerations).
 
+### presence_ordered
+
+`presence_ordered` (boolean, default `false`) – keep the join time of presence entries, so the [presence server API](./server_api.md#presence) can return clients ordered by join time (`ordered`, `reverse`), in exact and stable pages. Requires [presence](#presence).
+
+The join time is the time a client's presence entry was created, kept while the entry lives: presence updates of a subscribed client keep it, a client which unsubscribes and subscribes again gets a new one, and so does a client whose presence expired, not updated within the [presence TTL](./engines.md#engineredispresence_ttl).
+
+It costs one more Redis sorted set per channel, written when clients subscribe and unsubscribe, and one more cheap Redis command per presence update. It works with presence in Redis and in node memory. With Redis, it requires [presence_leave_on_expire](./engines.md#engineredispresence_leave_on_expire) and is not available with [presence_hash_field_ttl](./engines.md#engineredispresence_hash_field_ttl). It is not supported in Redis Cluster, except in Centrifugo PRO with sharded PUB/SUB partitions or channel state events. Centrifugo refuses to start with a config which does not meet this.
+
+Turn it on only after all Centrifugo nodes run v6.11.0 or later: older nodes remove clients from presence but not from the join time order, and in a channel which never empties such members stay in Redis (reads skip them).
+
+Some things to know when changing the option on a running system (by a config reload):
+
+* Turned on for a channel which already has subscribers, they get a join time at their next presence update (within `client.presence_update_interval`). Until then ordered presence leaves them out.
+* Turned off, ordered presence requests are bad requests.
+
 ### join_leave
 
 `join_leave` (boolean, default `false`) – enable/disable sending join and leave messages when the client subscribes to a channel (unsubscribes from a channel). Join/leave event includes information about the connection that triggered an event – client ID, user ID, connection info, and channel info (similar to entry inside presence information).
@@ -5731,7 +5746,12 @@ Keep in mind that join/leave messages can generate a huge number of messages in 
 
 :::
 
-Join/leave messages distributed only with at most once delivery guarantee. 
+Join/leave messages distributed only with at most once delivery guarantee. They are not ordered with publications: a subscriber may get a publication of a client before the client's join, or the client's leave before its last publication.
+
+With [presence](#presence) on, join and leave follow the channel presence: a join is sent when a connection appears in presence, a leave when it disappears. With a Redis engine or presence manager this has some consequences:
+
+* A connection which disappears without unsubscribing (its Centrifugo node crashed or was killed) gets no leave by default: it disappears from presence once its presence expires. With [presence_leave_on_expire](./engines.md#engineredispresence_leave_on_expire) it gets a leave then, usually within 30 seconds after [presence_ttl](./engines.md#engineredispresence_ttl). By that time the client has usually reconnected with a new client ID, so subscribers see its new join before the old connection's leave. If you track members by user ID, count the user's connections rather than removing the user on a leave.
+* With `presence_leave_on_expire`, if Redis loses presence data (a restart without persistence, a failover to a replica which missed the latest writes), every connection still subscribed sends a join again on its next presence update, within `client.presence_update_interval`. In a channel with many subscribers this is a burst of messages like a reconnect of all of them. By default no joins are sent again.
 
 ### force_push_join_leave
 
@@ -6144,6 +6164,10 @@ Available since Centrifugo v6.4.0.
 ### gap_repair
 
 `gap_repair` (boolean, default `false`, Centrifugo PRO only) - fills gaps in channel offsets from history before subscribers see them, so subscribers don't resubscribe after a node missed PUB/SUB messages. See [more details](../pro/scalability.md#gap-repair) in Centrifugo PRO docs.
+
+### insufficient_state_max_delay
+
+`insufficient_state_max_delay` ([duration](./configuration.md#duration-type), default `0s`, Centrifugo PRO only) - spreads resubscribes of clients which lost messages over time. See [spreading insufficient states](../pro/scalability.md#spreading-insufficient-states).
 
 ### subscribe_cel
 
@@ -6780,7 +6804,7 @@ http_api:
 
 ## OS environment variables
 
-Environment variables override configuration file options.
+Environment variables override configuration file options. The exception is an option which [refers to an environment variable](#environment-variables-in-option-values) in the file: setting it in both places is an error.
 
 Almost all Centrifugo options can be set over env in the format `CENTRIFUGO_<OPTION_NAME>`. Setting options over environment variables is mostly straightforward – you just prefix the option used in configuration file with `CENTRIFUGO_`, make it uppercase and replace nested levels with `_`.
 
@@ -6946,6 +6970,42 @@ Centrifugo supports extrapolating custom env variables in `StringKeyValues` valu
 }
 ```
 
+### Environment variables in option values
+
+Since v6.11.0 the value of any string option in the configuration file may refer to an environment variable whose name starts with `CENTRIFUGO_VAR_`. This keeps secrets out of the file, while the file still shows where a value comes from:
+
+```json title="config.json"
+{
+  "client": {
+    "token": {
+      "hmac_secret_key": "${CENTRIFUGO_VAR_TOKEN_SECRET}"
+    }
+  },
+  "proxies": [
+    {
+      "name": "backend",
+      "endpoint": "https://${CENTRIFUGO_VAR_BACKEND_HOST}/centrifugo/connect"
+    }
+  ]
+}
+```
+
+It works in JSON, YAML and TOML files, including lists of strings and arrays of objects.
+
+* Centrifugo does not start if the variable is not set or is empty. In `MapStringString` and `StringKeyValues` values an empty variable is allowed.
+* The value is put into the option as is. If it becomes a part of a URL, like a password in a Redis address or in a PostgreSQL DSN, special characters in it must be percent-encoded in the variable: for example, `p@ss/word` must be set as `p%40ss%2Fword`.
+* Numbers, booleans and durations can't be set this way. Use the environment variable of the option itself, like `CENTRIFUGO_CLIENT_CHANNEL_LIMIT`.
+* Only `${CENTRIFUGO_VAR_XXX}` is supported: no other names and no default values.
+* The environment variable of the option itself, like `CENTRIFUGO_CLIENT_TOKEN_HMAC_SECRET_KEY`, can't be set at the same time: Centrifugo does not start. So when you see a reference in the file you can be sure the value is not overridden by another environment variable. This also applies to `MapStringString` and `StringKeyValues` options. Command-line flags still have the highest priority.
+* In the environment variable of an option references are replaced only for `MapStringString` and `StringKeyValues` types.
+* Centrifugo logs a warning at start, and `centrifugo checkconfig` prints it, if a value looks like a reference but is not replaced.
+
+:::caution
+
+Before v6.11.0 a string option with the text `${CENTRIFUGO_VAR_XXX}` was used as is, and a map with references could be overridden by the environment variable of the option. When upgrading, make sure that the variables the file refers to are set, and that the options which refer to them are not set with their own variables.
+
+:::
+
 ### Array of objects
 
 Setting array of objects is straightforward in the config file:
@@ -6968,6 +7028,12 @@ CENTRIFUGO_CHANNEL_NAMESPACES='[{"name": "ns1"}, {"name": "ns2"}]' ./centrifugo
 ```
 
 This applies to other options which are arrays of objects.
+
+Options of one object of an array which has names, like namespaces and proxies, can be set too. The object must be in the configuration, and its name becomes a part of the variable name, in upper case and with `_` in place of `-` and `.`:
+
+```console
+CENTRIFUGO_CHANNEL_NAMESPACES_NS1_PRESENCE=true ./centrifugo
+```
 
 ### TLS config object
 
@@ -8163,6 +8229,8 @@ centrifugo checkconfig --config=config.json
 
 If any errors found during validation – program will exit with error message and exit code 1.
 
+Since v6.11.0 the command loads environment variables from the `.env` file in the current directory, like Centrifugo server does. The same applies to `gentoken`, `gensubtoken`, `checktoken` and `checksubtoken`.
+
 ## defaultconfig
 
 The `defaultconfig` generates the configuration file with all defaults for all available configuration options. See [docs](/docs/server/console_commands#defaultconfig)
@@ -8187,6 +8255,8 @@ Finally, it's possible to provide this command a base configuration file - so th
 centrifugo defaultconfig -c config.json --dry-run --base existing_config.json
 ```
 
+If the base file has [references to environment variables](./configuration.md#environment-variables-in-option-values), the output keeps the references and not their values. The variables must be set when running the command, because the base configuration is validated.
+
 ## defaultenv
 
 In addition to `defaultconfig` Centrifugo now has `defaultenv` command ([docs](/docs/server/console_commands#defaultenv)). The `defaultenv` prints all config options as environment vars with default values to STDOUT. Run:
@@ -8200,6 +8270,8 @@ It also supports the base config file to inherit values from:
 ```bash
 centrifugo defaultenv --base config.json
 ```
+
+[References to environment variables](./configuration.md#environment-variables-in-option-values) in the base file are kept in the output, like in `defaultconfig`. Outside of maps Centrifugo does not replace references in environment variables of options, so they must be replaced by what sets the variables, for example by a shell.
 
 When using `--base`, if you additionally provide `--base-non-zero-only` flag – the output will contain only environment variables for keys which were set to non zero values in the base config file. For example, let's say you have Centrifugo v6 JSON configuration file:
 
@@ -10009,6 +10081,37 @@ Duration, default `"60s"`.
 
 How long presence is considered valid if not confirmed by active client connection.
 
+Keep it greater than `client.presence_update_interval` (default `"27s"`): connections confirm their presence once per that interval, so with a shorter TTL clients disappear from presence between updates (with `presence_leave_on_expire` they leave and join over and over). Centrifugo logs a warning at start if it is not. The same applies to `presence_manager.redis.presence_ttl`.
+
+Expired clients are never returned by presence and [presence stats](./server_api.md#presence_stats) calls. By default these calls also delete expired entries from Redis (pages of a paginated call only leave them out), and Redis removes a channel's presence when nobody updated it for `presence_ttl`. No [leave messages](./channels.md#join_leave) are sent for expired clients, see [presence_leave_on_expire](#engineredispresence_leave_on_expire).
+
+### `engine.redis.presence_leave_on_expire`
+
+Boolean, default `false`. Available since Centrifugo v6.11.0.
+
+Publishes [leave messages](./channels.md#join_leave) for clients whose presence expired, for example because their Centrifugo node crashed or was killed. By default such clients just disappear from presence. Also required to use [ordered presence](./channels.md#presence_ordered) with Redis.
+
+With the option, Centrifugo nodes look for expired presence in the background, remove it and publish the leaves. A leave usually comes within 30 seconds after `presence_ttl`. Delivery is at most once, as for all join and leave messages.
+
+What it costs:
+
+* Every presence update takes about 1.5 times the Redis CPU. This grows with the number of clients in channels with presence, as each updates its presence once per `client.presence_update_interval`.
+* Presence takes about 30% more Redis memory (about 75% more with `presence_hash_field_ttl`).
+* The background check is a small load. Nodes share it, so it does not grow with the number of Centrifugo nodes. In Centrifugo PRO it grows with the number of sharded PUB/SUB partitions.
+
+With the option, presence and presence stats calls don't write to Redis.
+
+When Redis or the network fails, clients may get extra join and leave messages:
+
+* If Redis loses presence data, for example after a restart without persistence, a join is sent again for every connected client, within `client.presence_update_interval`.
+* If a node can't reach Redis for longer than `presence_ttl`, other nodes send leaves for its clients. When it reaches Redis again, joins are sent for them.
+
+Turn it on for all nodes: a node without it deletes expired presence without a leave when it reads presence. When you turn it off together with `presence_hash_field_ttl` in use, presence calls may return clients of nodes which crashed shortly before for up to about an hour.
+
+The option is not supported in Redis Cluster: Centrifugo refuses to start with it. Centrifugo PRO supports it there with [sharded PUB/SUB partitions](../pro/scalability.md#redis-cluster-sharded-pubsub) or [channel state events](../pro/channel_events.md).
+
+A separate Redis presence manager has the same option: `presence_manager.redis.presence_leave_on_expire`.
+
 ### `engine.redis.presence_hash_field_ttl`
 
 Boolean, default `false`.
@@ -10021,6 +10124,8 @@ Benefits:
 * slightly better CPU utilization on Redis side since less keys to deal with in LUA scripts during presence get, add, remove operations.
 
 Since HASH per field TTL is only available in Redis >= 7.4, Centrifugo requires explicit intent to enable its usage.
+
+[Ordered presence](./channels.md#presence_ordered) is not available with `presence_hash_field_ttl`: Centrifugo refuses to start with both.
 
 ### `engine.redis.presence_user_mapping`
 
@@ -10351,6 +10456,8 @@ This means that you can just use Redis Cluster address in the same way as you wo
 }
 ```
 
+[Ordered presence](./channels.md#presence_ordered) and [presence_leave_on_expire](#engineredispresence_leave_on_expire) are not supported in Redis Cluster: Centrifugo refuses to start with them. Centrifugo PRO supports both there with sharded PUB/SUB partitions or channel state events.
+
 It's possible to provide more Redis Cluster seed nodes using `addr` param of Redis URL (`redis://127.0.0.1:6380?addr=127.0.0.1:6381&addr=127.0.0.1:6382`)
 
 If you need to shard data (using [app-level sharding](#redis-sharding)) between several Redis clusters:
@@ -10479,6 +10586,12 @@ Above we described two full-feature engines available in Centrifugo. But as we m
 * Presence Manager – responsible for online presence information get/add/remove functionality
 
 By allowing to specify broker and presence manager separately, Centrifugo provides more flexibility to users in regards to how they want to scale their Centrifugo setup. For example, it's possible to use [Nats](https://nats.io/) broker for PUB/SUB and Redis for presence information. Or it's possible to specify two different Redis setups – one for a Broker part and another one for presence management, just to spread the load, or to utilize the most efficient and scalable Redis setup for broker and presence management.
+
+:::note
+
+Join and leave messages are delivered by the presence manager. With a standalone `broker` and no `presence_manager` (the engine left as `memory`), Centrifugo v6 picks a presence manager which delivers them over the broker: with a Nats or Postgres broker presence stays in node memory, with a Redis broker it goes to the broker's Redis, with the default presence options (`presence_ttl` of `60s`: keep `client.presence_update_interval` below it; set a `presence_manager` to change them). This is for compatibility: join and leave keep reaching all nodes in such setups, as before v6.11.0, when the broker delivered them. Centrifugo v7 will require a configured `presence_manager` for presence and join/leave. With a Nats or Postgres broker presence is correct only with a single Centrifugo node: presence calls return only the clients of the node asked, and Centrifugo warns at start about channels with presence in such a setup.
+
+:::
 
 :::tip
 
@@ -10672,6 +10785,8 @@ Nats raw mode when on tells Centrifugo to consume core Nats topics and not expec
 
 When using Nats raw mode join/leave feature of Centrifugo can't be used.
 
+Channels which map to `<broker.nats.prefix>.control` or `<broker.nats.prefix>.node.*` are refused with a `bad request` error (since v6.11.0): Centrifugo nodes exchange control messages over these subjects.
+
 :::
 
 Since Centrifugo v6.10.0 messages consumed in raw mode are checked against the channel's [publication_data_format](./channels.md#publication_data_format): when it is `json` or `json_object`, a message which does not match is logged and not delivered. Channels without such a format are not affected.
@@ -10699,6 +10814,20 @@ Here is how raw mode may be enabled:
 `channel_replacements` is a `map[string]string` option which allows transforming Centrifugo channel to Nats channel before subscribing and back when consuming a message from Nats. For example, in the example above we can see `channel_replacements` set in a way to transform `chat:index` Centrifugo channel to `chat.index` Nats topic upon subscription. Centrifugo simply replaces all occurrences of symbols in `channel_replacements` map to corresponding values.
 
 If you publish to Centrifugo API with raw mode enabled – publication payloads will be simply published to Nats subject without any Centrifugo-specific wrapping too.
+
+:::caution
+
+In raw mode a channel name is a Nats subject (after applying `channel_replacements` and `prefix`). So a client which is allowed to choose a channel to subscribe to or publish into also chooses the Nats subject, including subjects used by other applications in the same Nats.
+
+Client permissions such as [allow_subscribe_for_client](./channels.md#allow_subscribe_for_client) and [allow_publish_for_client](./channels.md#allow_publish_for_client) are off by default. If you enable them, or use `allow_wildcards`, together with raw mode:
+
+* Restrict the permissions of the Nats user Centrifugo connects with, so that it has no access to subjects of other applications. This is the most reliable protection.
+* Set `raw_mode.prefix` if subjects for your channels share a common prefix, for example `public.` – then channels can't be mapped to subjects outside of it.
+* Use a strict [channel_regex](./channels.md#channel_regex) to limit the channel names clients can use.
+
+Alternatively, let your backend decide which channels a client can use – with [subscription tokens](./channel_token_auth.md) or [proxy](./proxy.md).
+
+:::
 
 :::tip
 
@@ -12092,7 +12221,7 @@ Declares the subscription type for the namespace — one of the [supported types
 | `map.key_ttl` | [duration](./configuration.md#duration-type) | | Required for `"ephemeral"` and `"recoverable"` modes |
 | `map.stream_size` | integer | | Max stream entries (auto-derived for recoverable/persistent: 100) |
 | `map.stream_ttl` | [duration](./configuration.md#duration-type) | | Stream entry retention (auto-derived for recoverable/persistent: "1m") |
-| `map.meta_ttl` | [duration](./configuration.md#duration-type) | | Metadata retention (auto-derived) |
+| `map.meta_ttl` | [duration](./configuration.md#duration-type) | | Metadata retention (auto-derived, at least `"1h"` for recoverable) |
 | `map.meta_ttl_initial` | [duration](./configuration.md#duration-type) | | Metadata retention until the map's first publication, see [channel.history_meta_ttl_initial](./configuration.md#channelhistory_meta_ttl_initial) (inherited when not set). Not for `"ephemeral"` mode |
 
 #### Map publish permissions
@@ -12367,9 +12496,11 @@ curl -X POST http://localhost:8000/api/map_remove \
   -d '{"channel": "scoreboard:main", "key": "player1"}'
 ```
 
-Options: `idempotency_key` — duplicate detection key.
+Options:
+- `idempotency_key` — duplicate detection key
+- `version` / `version_epoch` — per-key version of the removal, for `recoverable` and `persistent` maps (since v6.11.0). A removal older than the key's version is suppressed, and so is a delayed publication which is not newer than the removal. Versions of removed keys are kept for an hour, or for `map.meta_ttl` if it is shorter
 
-Result fields are the same as for `map_publish`: `offset`, `epoch`, `suppressed`, `suppress_reason` (`idempotency` or `key_not_found`).
+Result fields are the same as for `map_publish`: `offset`, `epoch`, `suppressed`, `suppress_reason` (`idempotency`, `key_not_found` or `version`).
 
 ### map_read_state
 
@@ -12988,6 +13119,17 @@ Note, this metric is disabled by default. To enable it set `prometheus.recovered
 - **Description:** Measures the number of publications recovered by clients.
 - **Usage:** Use this metric to monitor the effectiveness of the recovery process.
 
+#### centrifugo_transport_publication_write_lag_seconds
+
+New in Centrifugo v6.11.0
+
+Disabled by default, as it is observed for every publication and connection. To enable it set `prometheus.publication_write_lag_histogram` option to `true`.
+
+- **Type:** Histogram
+- **Labels:** transport, channel_namespace
+- **Description:** Time from publishing a message to the end of writing it to a subscribed connection.
+- **Usage:** Shows delivery latency inside Centrifugo, including the broker and client queues. Clocks of nodes must be in sync.
+
 #### centrifugo_node_client_connection_limit
 
 - **Type:** Counter
@@ -13605,6 +13747,10 @@ curl --header "Content-Type: application/json" \
 ```
 
 See [description of presence stats API](./server_api.md#presence_stats).
+
+## Ordered presence
+
+With the [presence_ordered](./channels.md#presence_ordered) channel option, Centrifugo keeps the time each client joined, and the [presence server API](./server_api.md#presence) can return clients ordered by it (oldest or newest first) in exact pages – useful to show the members of a large channel page by page, for example "first come" lists. Each item ([PresenceItem](./server_api.md#presenceitem)) carries `joined_at`, the join time in Unix milliseconds.
 
 ## Retrieving presence on the client side
 
@@ -16326,11 +16472,75 @@ Example response:
 }
 ```
 
+For large channels, presence can be read in pages: set `limit`, then pass the `next_cursor` of each response as `cursor` of the next request, until `next_cursor` is empty. Pages come in `items` (the `presence` map stays empty), a list of [`PresenceItem`](#presenceitem). The cursor is opaque: pass it exactly as received, never build or change it, as its format may change between versions:
+
+```bash
+curl --header "X-API-Key: <API_KEY>" \
+  --request POST \
+  --data '{"channel": "chat", "limit": 1000}' \
+  http://localhost:8000/api/presence
+```
+
+```json
+{
+    "result": {
+        "presence": {},
+        "items": [
+            {"info": {"client": "c54313b2-0442-499a-a70c-051f8588020f", "user": "42"}},
+            {"info": {"client": "adad13b1-0442-499a-a70c-051f858802da", "user": "42"}}
+        ],
+        "next_cursor": "..."
+    }
+}
+```
+
+Paging works like Redis `SCAN`: a client subscribed during the whole paging is returned at least once, but may be returned on more than one page (deduplicate by client ID). Clients subscribing or unsubscribing while you page may or may not be returned. `limit` is approximate: a page may have more or fewer clients, and small channels come in one page.
+
+With Redis there is one exception: if a failover, a restart or resharding of Redis happens while you read the pages, some clients may be missing, without an error. Ordered pages, described below, continue correctly in this case. Clients whose presence Redis lost are missing from any presence read until their next presence update.
+
+In channels with [presence_ordered](./channels.md#presence_ordered), presence can be read ordered by join time: set `ordered` to get the oldest clients first, and add `reverse` to get the newest first. Ordered results come in `items` too, in order, each with the join time:
+
+```bash
+curl --header "X-API-Key: <API_KEY>" \
+  --request POST \
+  --data '{"channel": "chat", "ordered": true, "reverse": true, "limit": 2}' \
+  http://localhost:8000/api/presence
+```
+
+```json
+{
+    "result": {
+        "presence": {},
+        "items": [
+            {
+                "info": {"client": "adad13b1-0442-499a-a70c-051f858802da", "user": "42"},
+                "joined_at": 1796451100512
+            },
+            {
+                "info": {"client": "c54313b2-0442-499a-a70c-051f8588020f", "user": "42"},
+                "joined_at": 1796451093001
+            }
+        ],
+        "next_cursor": "..."
+    }
+}
+```
+
+Ordered pages are exact: each has `limit` clients, except the last one (or, rarely, a page which skipped many expired entries: keep paging while `next_cursor` is set). No client is returned twice, and paging is stable while clients come and go: a client subscribed during the whole paging is returned exactly once, a client which unsubscribed is not returned after that, and new clients come at the end of an oldest-first paging. The cursor is opaque, as for unordered pages, and only continues an ordered paging in the same direction.
+
+`joined_at` is the time (Unix milliseconds) the client's presence entry was created, kept while it lives: a client which unsubscribes and subscribes again, or whose presence expired (its connection was lost), gets a new one. Clients which joined in the same millisecond are ordered by client ID.
+
+An ordered request for a channel without `presence_ordered` is a bad request, and so is a `next_cursor` of an unordered paging passed to an ordered request, or the reverse. Pass a cursor only to the kind of request, and the direction, which returned it: other misuse is not always detected and gives unspecified results.
+
 #### PresenceRequest
 
 | Field name | Field type | Required | Description                           |
 |------------|------------|----------|---------------------------------------|
 | `channel`  | `string`   | yes      | Name of channel to call presence from |
+| `limit`    | `int`      | no       | Approximate number of clients per page, returned in `items`. `0` (default) returns all clients at once in `presence`, without paging |
+| `cursor`   | `string`   | no       | `next_cursor` of the previous page, passed as is (opaque); empty for the first page. Ignored without `limit` |
+| `ordered`  | `bool`     | no       | Return clients ordered by join time, oldest first, in `items`. Only for channels with [presence_ordered](./channels.md#presence_ordered). With `limit`, pages are exact |
+| `reverse`  | `bool`     | no       | With `ordered`: newest first |
 
 #### PresenceResponse
 
@@ -16343,7 +16553,16 @@ Example response:
 
 | Field name | Field type              | Required | Description                             |
 |------------|-------------------------|----------|-----------------------------------------|
-| `presence` | `map[string]ClientInfo` | yes      | Map where key is client ID and value is [`ClientInfo`](#clientinfo) |
+| `presence` | `map[string]ClientInfo` | yes      | Map where key is client ID and value is [`ClientInfo`](#clientinfo). Empty with `limit` or `ordered` |
+| `next_cursor` | `string` | no | Opaque cursor of the next page. Empty on the last page, and when `limit` is not set |
+| `items` | [`[]PresenceItem`](#presenceitem) | yes | Clients of a request with `limit` or `ordered`: a page, in join time order with `ordered`. Empty (`[]`) without both, and on an empty page |
+
+#### PresenceItem
+
+| Field name  | Field type                  | Required | Description |
+|-------------|-----------------------------|----------|-------------|
+| `info`      | [`ClientInfo`](#clientinfo) | yes      | Client information |
+| `joined_at` | `int64`                     | no       | Join time, Unix milliseconds. Set with `ordered` |
 
 #### ClientInfo
 
@@ -22659,6 +22878,8 @@ Centrifugo can export data to different ClickHouse instances, addresses of Click
 
 You also need to set a ClickHouse cluster name (`clickhouse_analytics.clickhouse_cluster`) and database name `clickhouse_analytics.clickhouse_database`.
 
+`clickhouse_analytics.clickhouse_database_in_replica_path` - boolean, default `false` (available since v6.11.0). Adds the database name to the replica path of tables, so several Centrifugo setups with different databases can use one ClickHouse cluster. Set it before the first start of a new setup and don't change it later: existing tables keep their path.
+
 `clickhouse_analytics.skip_schema_initialization` - boolean, default `false`. By default Centrifugo tries to initialize table schema on start (if not exists). This flag allows skipping initialization process.
 
 `clickhouse_analytics.skip_ping_on_start` - boolean, default `false`. By default Centrifugo connects to ClickHouse on start – pings the servers, initializes the schema and checks the required columns – and fails to start if any of it fails. With this option Centrifugo does not contact ClickHouse on start: schema setup runs in the background and is retried, logging an error on each failed attempt, and analytics starts working on its own once ClickHouse is reachable. Until then analytics events are dropped, as during any ClickHouse outage. Use it to keep ClickHouse optional for starting Centrifugo. Since Centrifugo PRO v6.10.5 – before, the option skipped only the ping, and schema setup on start could still stop the node.
@@ -23910,7 +24131,7 @@ This feature is **in the preview state now**. We still need some time before it 
 
 :::
 
-To enable the feature you must use the `redis` engine. Also, only channels with `presence` enabled may deliver channel state notifications. When enabling the channel state proxy, Centrifugo PRO starts using another approach to create Redis keys for presence for namespaces where channel state events are enabled; this is an important implementation detail.
+To enable the feature you must use the `redis` engine. Also, only channels with `presence` enabled may deliver channel state notifications. With Redis Cluster, or with several Redis shards, enabling the channel state proxy changes where the presence manager keeps presence in Redis – for all its channels, not only for namespaces with channel state events. Presence written before is not seen after the change: it fills again as clients update their presence, within `client.presence_update_interval` (`27s` by default).
 
 :::caution
 
@@ -23995,7 +24216,9 @@ When the last subscriber leaves a channel, Centrifugo PRO delays the `vacated` e
 
 :::caution
 
-`num_partitions` must not be changed after the system is already operating with active channels. Changing it alters the channel-to-partition mapping, which means existing state in Redis (presence data, pending vacated events, event streams) becomes orphaned on old partitions. This will result in missed `vacated` events for currently occupied channels and possible spurious `occupied`/`vacated` pairs as clients reconnect. The system will recover as clients reconnect and rebuild presence state, but channels where all clients have already disconnected will never receive a `vacated` event. If this is acceptable, the change can be made while the system operates. Otherwise, plan the value before going to production and keep it fixed.
+`num_partitions` must not be changed after the system is already operating with active channels. Changing it alters the channel-to-partition mapping, which means existing state in Redis (presence data, pending vacated events, event streams) becomes orphaned on old partitions. This will result in missed `vacated` events for currently occupied channels and possible spurious `occupied`/`vacated` pairs as clients reconnect. A channel which had clients during the change may also get a late `vacated` from its old partition after the `occupied` from the new one: your backend then sees it as vacated while it has clients, until it empties and is occupied again. Channels where all clients have already disconnected may never receive a `vacated` event. If this is acceptable, the change can be made while the system operates. Otherwise, plan the value before going to production and keep it fixed.
+
+The same applies to moving a namespace with channel state events to another presence manager (`presence_manager_name`).
 
 :::
 
@@ -25485,7 +25708,7 @@ This feature is **in the preview state now**. We still need some time before it 
 
 :::
 
-To enable the feature presence must be kept in Redis: use the `redis` engine, or a separate `redis` presence manager. Also, only channels with `presence` enabled may deliver channel state notifications. When enabling the channel state proxy, Centrifugo PRO starts using another approach to create Redis keys for presence for namespaces where channel state events are enabled; this is an important implementation detail.
+To enable the feature presence must be kept in Redis: use the `redis` engine, or a separate `redis` presence manager. Also, only channels with `presence` enabled may deliver channel state notifications. With Redis Cluster, or with several Redis shards, enabling the channel state proxy changes where the presence manager keeps presence in Redis – for all its channels, not only for namespaces with channel state events. Presence written before is not seen after the change: it fills again as clients update their presence, within `client.presence_update_interval` (`27s` by default).
 
 :::caution
 
@@ -25565,7 +25788,9 @@ When the last subscriber leaves a channel, Centrifugo PRO delays the `vacated` e
 
 :::caution
 
-`num_partitions` must not be changed after the system is already operating with active channels. Changing it alters the channel-to-partition mapping, which means existing state in Redis (presence data, pending vacated events, event streams) becomes orphaned on old partitions. This will result in missed `vacated` events for currently occupied channels and possible spurious `occupied`/`vacated` pairs as clients reconnect. The system will recover as clients reconnect and rebuild presence state, but channels where all clients have already disconnected will never receive a `vacated` event. If this is acceptable, the change can be made while the system operates. Otherwise, plan the value before going to production and keep it fixed.
+`num_partitions` must not be changed after the system is already operating with active channels. Changing it alters the channel-to-partition mapping, which means existing state in Redis (presence data, pending vacated events, event streams) becomes orphaned on old partitions. This will result in missed `vacated` events for currently occupied channels and possible spurious `occupied`/`vacated` pairs as clients reconnect. A channel which had clients during the change may also get a late `vacated` from its old partition after the `occupied` from the new one: your backend then sees it as vacated while it has clients, until it empties and is occupied again. Channels where all clients have already disconnected may never receive a `vacated` event. If this is acceptable, the change can be made while the system operates. Otherwise, plan the value before going to production and keep it fixed.
+
+The same applies to moving a namespace with channel state events to another presence manager (`presence_manager_name`).
 
 :::
 
@@ -25745,13 +25970,13 @@ curl -sSLf https://centrifugal.dev/install_pro.sh | sh
 Centrifugo PRO uses a different image from OSS version – [centrifugo/centrifugo-pro](https://hub.docker.com/r/centrifugo/centrifugo-pro):
 
 ```
-docker run --ulimit nofile=262144:262144 -v /host/dir/with/config/file:/centrifugo -p 8000:8000 centrifugo/centrifugo-pro:v6.10.6 centrifugo -c config.json
+docker run --ulimit nofile=262144:262144 -v /host/dir/with/config/file:/centrifugo -p 8000:8000 centrifugo/centrifugo-pro:v6.11.0 centrifugo -c config.json
 ```
 
-There is also a minimal image variant based on [distroless](https://github.com/GoogleContainerTools/distroless): `centrifugo/centrifugo-pro:v6.10.6-distroless` (and `v6-distroless`, `v6.10-distroless`, `latest-distroless`). It contains only the Centrifugo binary, CA certificates and timezone data, without a shell or package manager. Its entrypoint is the `centrifugo` binary, so pass only arguments. It runs as the `nonroot` user (UID 65532), so mounted files must be readable by it:
+There is also a minimal image variant based on [distroless](https://github.com/GoogleContainerTools/distroless): `centrifugo/centrifugo-pro:v6.11.0-distroless` (and `v6-distroless`, `v6.10-distroless`, `latest-distroless`). It contains only the Centrifugo binary, CA certificates and timezone data, without a shell or package manager. Its entrypoint is the `centrifugo` binary, so pass only arguments. It runs as the `nonroot` user (UID 65532), so mounted files must be readable by it:
 
 ```
-docker run --ulimit nofile=262144:262144 -v /host/dir/with/config/file:/centrifugo -p 8000:8000 centrifugo/centrifugo-pro:v6.10.6-distroless -c config.json
+docker run --ulimit nofile=262144:262144 -v /host/dir/with/config/file:/centrifugo -p 8000:8000 centrifugo/centrifugo-pro:v6.11.0-distroless -c config.json
 ```
 
 ### Kubernetes
@@ -25763,7 +25988,7 @@ You can use our [official Helm chart](https://github.com/centrifugal/helm-charts
 image:
   registry: docker.io
   repository: centrifugo/centrifugo-pro
-  tag: v6.10.6
+  tag: v6.11.0
 ```
 
 ### Debian and Ubuntu
@@ -25771,8 +25996,8 @@ image:
 DEB package [available in release assets](https://github.com/centrifugal/centrifugo-pro/releases).
 
 ```
-wget https://github.com/centrifugal/centrifugo-pro/releases/download/v6.10.6/centrifugo-pro_6.10.6-0_amd64.deb
-sudo dpkg -i centrifugo-pro_6.10.6-0_amd64.deb
+wget https://github.com/centrifugal/centrifugo-pro/releases/download/v6.11.0/centrifugo-pro_6.11.0-0_amd64.deb
+sudo dpkg -i centrifugo-pro_6.11.0-0_amd64.deb
 ```
 
 ### Centos
@@ -25780,8 +26005,8 @@ sudo dpkg -i centrifugo-pro_6.10.6-0_amd64.deb
 RPM package [available in release assets](https://github.com/centrifugal/centrifugo-pro/releases).
 
 ```
-wget https://github.com/centrifugal/centrifugo-pro/releases/download/v6.10.6/centrifugo-pro-6.10.6-0.x86_64.rpm
-sudo yum install centrifugo-pro-6.10.6-0.x86_64.rpm
+wget https://github.com/centrifugal/centrifugo-pro/releases/download/v6.11.0/centrifugo-pro-6.11.0-0.x86_64.rpm
+sudo yum install centrifugo-pro-6.11.0-0.x86_64.rpm
 ```
 
 ### Verifying release artifacts
@@ -25789,7 +26014,7 @@ sudo yum install centrifugo-pro-6.10.6-0.x86_64.rpm
 Starting from Centrifugo PRO v6.10.3, release artifacts are signed and include an SBOM, the same way as for the [OSS version](../getting-started/installation.md#verifying-release-artifacts). Centrifugo PRO is built in the `centrifugal/centrifugo-pro-source` repository and published to `centrifugal/centrifugo-pro`, so the signing identity refers to the build repository:
 
 ```bash
-VERSION=6.10.6
+VERSION=6.11.0
 cosign verify-blob \
   --certificate-identity "https://github.com/centrifugal/centrifugo-pro-source/.github/workflows/release.yml@refs/tags/v${VERSION}" \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
@@ -25801,8 +26026,8 @@ sha256sum --ignore-missing -c centrifugo-pro_${VERSION}_checksums.txt
 To verify a Docker image:
 
 ```bash
-cosign verify centrifugo/centrifugo-pro:v6.10.6 \
-  --certificate-identity "https://github.com/centrifugal/centrifugo-pro-source/.github/workflows/release.yml@refs/tags/v6.10.6" \
+cosign verify centrifugo/centrifugo-pro:v6.11.0 \
+  --certificate-identity "https://github.com/centrifugal/centrifugo-pro-source/.github/workflows/release.yml@refs/tags/v6.11.0" \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
@@ -26206,6 +26431,12 @@ And then enable it for namespace:
   }
 }
 ```
+
+With [channel state events](./channel_events.md) enabled, a presence manager can't be named `default`.
+
+## Changing the engine of a namespace
+
+Named brokers, [map brokers](./map_subscriptions.md) and presence managers are created when Centrifugo starts. Changing `broker_name`, `map.broker_name` or `presence_manager_name` of an existing namespace requires a restart: a configuration reload which changes one of them, or uses a broker or presence manager added after the start, is refused and the current configuration stays. Data is not moved: history, map state and presence start empty in the new one.
 
 ---
 
@@ -26911,7 +27142,7 @@ Centrifugo PRO encodes and decodes GRPC API messages with generated code which i
 
 New in Centrifugo PRO v6.9.7
 
-Centrifugo PRO sends publications to the broker in groups instead of one by one: single publications arriving under load are sent together, and the publications of a [`broadcast`](../server/server_api.md#broadcast) or [`batch`](../server/server_api.md#batch) call are handed to the broker together. With Redis and Memory engines, a broadcast also does not start a separate goroutine for each channel. See [Grouped publications](./server_api_enhancements.md#grouped-publications) for how it works, what it changes for applications, and the options.
+Centrifugo PRO makes publishing cheaper with Redis and Memory engines, with nothing to configure. The gain is largest for [`broadcast`](../server/server_api.md#broadcast) and [`batch`](../server/server_api.md#batch) requests. See [Grouped publications](./server_api_enhancements.md#grouped-publications) for what it changes for applications, and the options.
 
 Depending on the load profile, this may give:
 
@@ -26931,9 +27162,62 @@ Measured against Centrifugo OSS on the same machine, with Redis, 256-byte payloa
 | `batch` of 100 `publish` commands with history, 10,000/sec | 0.26 → 0.09 cores (**2.9x less**) | 2.6 → 2.1 ms |
 | `batch` of 100 `publish` commands, 5,000/sec, 3 ms round trip to Redis | 0.16 → 0.06 cores (**2.7x less**) | 5.2 → 4.9 ms |
 
-Batches in Centrifugo OSS here run with `"parallel": true`, its fastest mode. Without it, Centrifugo OSS publishes one command after another and waits for a Redis round trip for each: a batch of 100 took 13 ms with Redis on the same machine and 365 ms with a 3 ms round trip. Centrifugo PRO sends the publications of a batch to Redis in one call, with or without `parallel`.
+Batches in Centrifugo OSS here run with `"parallel": true`, its fastest mode. Without it, Centrifugo OSS publishes one command after another and waits for a Redis round trip for each: a batch of 100 took 13 ms with Redis on the same machine and 365 ms with a 3 ms round trip. Centrifugo PRO does not need `parallel` for this.
 
-The effect is larger when a call carries many publications, and for single publications it grows with load. It also depends on the broker setup – for example, with Redis Cluster without sharded PUB/SUB the gain is smaller, since publications to different channels can not share one Redis call. Under load, a single publication may wait a little for others, which adds up to 250 microseconds to its latency; the latency of a broadcast with history may also increase slightly, since one broker call carrying many channels takes Redis longer than a single publish.
+The effect is larger for requests with many publications, and for single publications it grows with load. With Redis Cluster without sharded PUB/SUB the gain is smaller. Under load, the latency of a single publication may grow by up to 250 microseconds, and the latency of a broadcast with history may also increase slightly.
+
+## Cheaper presence
+
+New in Centrifugo PRO v6.11.0
+
+[Presence](../server/presence.md) and [join/leave messages](../server/channels.md#join_leave) with Redis cost much less CPU in Centrifugo PRO, both in Centrifugo and in Redis. There is nothing to configure.
+
+Connections update their presence periodically, so channels with presence use CPU also when nothing happens in them. This is the CPU usage of 10,000 idle connections, each subscribed to 10 channels with presence (10,000 channels, 10 subscribers in each), with default options:
+
+| | before (v6.10.6) | Centrifugo PRO v6.11.0 |
+|---|---|---|
+| Centrifugo | 28% of a core | 15% of a core (**1.9x less**) |
+| Redis | 14% of a core | 6–7% of a core (**2.1x less**) |
+
+About 9% of a core here is the cost of the connections themselves. Without it, presence takes 3x less CPU in Centrifugo.
+
+Under load, such as when many clients connect at the same time, CPU per operation and maximum throughput change this way (Redis on one core, a 0.6 ms round trip to it, 256 concurrent operations):
+
+| | Redis CPU | Centrifugo CPU | throughput |
+|---|---|---|---|
+| add presence (with join) | 7.7 → 3.9 µs (**2x less**) | 6.8 → 3.3 µs (**2.1x less**) | 105k → 183k/s |
+| update presence | 6.5 → 2.3 µs (**2.8x less**) | 4.0 → 3.1 µs (**1.3x less**) | 154k → 244k/s |
+| remove presence (with leave) | 5.9 → 3.3 µs (**1.8x less**) | 6.7 → 3.1 µs (**2.2x less**) | 124k → 207k/s |
+
+[Channel state events](./channel_events.md) also use 35–45% less CPU per operation in large channels under load.
+
+The gain for idle connections grows with the number of channels a client has, and is small when clients have only one channel. With Redis Cluster the gain is smaller without [sharded PUB/SUB](./scalability.md#redis-cluster-sharded-pubsub).
+
+## Cheaper position checks
+
+New in Centrifugo PRO v6.11.0
+
+Centrifugo periodically checks that subscribers of channels with positioning or [recovery](../server/history_and_recovery.md) did not lose messages. These checks use CPU also when nothing is published. With Redis they cost much less in Centrifugo PRO, with nothing to configure, and even less with [shared_position_sync](./scalability.md#shared-position-sync) turned on.
+
+CPU usage of 10,000 idle connections, each subscribed to 10 channels with `force_positioning` (10,000 channels, 10 subscribers in each), in percent of a core:
+
+| | Centrifugo OSS | Centrifugo PRO | Centrifugo PRO with `shared_position_sync` |
+|---|---|---|---|
+| Centrifugo | 21% | 14% | 12% |
+| Redis | 6.9% | 2% (**3.4x less**) | 0.6% (**11x less**) |
+
+About 10.6% of a core in Centrifugo here is the cost of the connections themselves. Without it, position checks take about 3x less CPU in Centrifugo PRO.
+
+When each client has only one channel, the gain is in Redis, and CPU usage of Centrifugo is about the same. This is Redis CPU usage with 50,000 idle connections (on another, faster machine), in percent of a core:
+
+| | Centrifugo OSS | Centrifugo PRO | Centrifugo PRO with `shared_position_sync` |
+|---|---|---|---|
+| All clients in one channel | 2% | 0.5% (**4x less**) | 0.1% |
+| Each client in its own channel | 2.1% | 1.1% (**2x less**) | 1.1% |
+
+`shared_position_sync` helps when a channel has many subscribers on one node, and changes nothing when each client has its own channel.
+
+With Redis Cluster this needs [sharded PUB/SUB](./scalability.md#redis-cluster-sharded-pubsub).
 
 ## Faster HTTP proxy
 
@@ -28122,7 +28406,7 @@ Send push notification to specific `device_ids`, or to `topics`, or native provi
 |----------------------------|-------------------------------|----------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `recipient`                | `PushRecipient`               | yes      | Recipient of push notification                                                                                                                                             |
 | `notification`             | `PushNotification`            | yes      | Push notification to send                                                                                                                                                  |
-| `uid`                      | `string`                      | no       | Unique identifier for each push notification request, can be used to cancel push. We recommend using UUID v4 for it. Two different requests must have different `uid`      |
+| `uid`                      | `string`                      | no       | Unique identifier for each push notification request, can be used to cancel push. We recommend using UUID v4 for it. Two different requests must have different `uid`. A request with a `uid` used within the last 5 minutes is taken as a retry (since v6.11.0): it queues nothing and returns the same `uid`      |
 | `send_at`                  | `int64`                       | no       | Optional Unix time in the future (in seconds) when to send push notification, push will be queued until that time.                                                         |
 | `optimize_for_reliability` | `bool`                        | no       | Makes processing heavier, but handles edge cases — for example, it avoids losing pushes that are mid-send if the queue is briefly unavailable.                            |
 | `limit_strategy`           | `PushLimitStrategy`           | no       | Can be used to set push time constraints (based on device timezone) and rate limits. Limits are applied to each device separately. A push delayed by limits may be sent slightly later than the limits allow – never earlier, and never outside the device time window. Requires `notification.expire_at` to be set |
@@ -29398,6 +29682,28 @@ To enable in the specific channel namespace use boolean channel option `gap_repa
 
 It costs nothing until a gap happens. Repairs are counted by [`centrifugo_node_gap_repair_count`](../server/observability.md#centrifugo_node_gap_repair_count) and [`centrifugo_node_gap_repair_publications`](../server/observability.md#centrifugo_node_gap_repair_publications) metrics. Gap repair can be combined with [shared position sync](#shared-position-sync).
 
+## Spreading insufficient states
+
+When a node loses messages which gap repair can't restore, all subscribers which missed them resubscribe and recover at once. With the `insufficient_state_max_delay` channel option (available since v6.11.0) each subscriber waits a random time up to this value first, which spreads the load on Centrifugo and Redis:
+
+```json title="config.json"
+{
+  "channel": {
+    "namespaces": [
+      {
+        "name": "example",
+        "history_size": 100,
+        "history_ttl": "300s",
+        "force_recovery": true,
+        "insufficient_state_max_delay": "5s"
+      }
+    ]
+  }
+}
+```
+
+A waiting subscriber gets no publications of the channel, then recovers them in order from history, so keep `history_ttl` longer than the delay. Clients with server-side subscriptions are disconnected after the delay instead. By default there is no delay.
+
 ## Leverage Redis replicas
 
 Centrifugo users have Redis setups with replication configured. Replication is usually used in a Redis Sentinel based primary-replica setup, or in Redis Cluster where each cluster shard may consist of a primary and several replicas.
@@ -29455,7 +29761,7 @@ Requires Redis Cluster or Redis Sentinel setup – the replica client can not be
 
 ### Read presence from replica
 
-To read presence information from replica you need to enable `replica_client` in Redis configuration and set `presence_read_from_replica` boolean option. It also requires `presence_hash_field_ttl` to be enabled (Redis 7.4+) – Centrifugo does not start otherwise:
+To read presence information from replica you need to enable `replica_client` in Redis configuration and set `presence_read_from_replica` boolean option. It also requires `presence_hash_field_ttl` (Redis 7.4+) or [presence_leave_on_expire](../server/engines.md#engineredispresence_leave_on_expire): without both, presence reads delete expired entries, which a replica does not allow, so Centrifugo does not start. For example, with `presence_hash_field_ttl`:
 
 ```json title="config.json"
 {
@@ -29473,7 +29779,7 @@ To read presence information from replica you need to enable `replica_client` in
 }
 ```
 
-Centrifugo PRO will automatically move presence read operations to discovered replica.
+Centrifugo PRO will automatically move presence read operations to discovered replica. The exception is [reading presence page by page](../server/server_api.md#presence) without `ordered`: these pages are always read from the primary, because a cursor works only on the Redis node which returned it.
 
 The same may be used when configuring a separate Redis Presence Manager.
 
@@ -29498,6 +29804,8 @@ Without this partitioning, each Centrifugo node could potentially create up to 1
 This means that enabling sharded PUB/SUB changes the key names Centrifugo uses in Redis, so any existing data (history, result cache) is effectively lost on the switch. In many cases Centrifugo data is ephemeral, so if your application is built idiomatically connected subscribers should survive the change without issues.
 
 :::
+
+`sharded_pub_sub_partitions` and `subscribe_on_replica` of the engine or broker apply to its presence manager too: join and leave messages go over sharded PUB/SUB. This changes presence keys in Redis. A separate Redis `presence_manager` takes both in its own section, where `sharded_pub_sub_partitions` must be one of `16`, `32`, `64`, `128`, `256`, `512`, `1024`, `2048`, `4096`. With an engine partition count outside that list, presence is spread less evenly over Redis Cluster nodes, and Centrifugo logs a warning at start. A Centrifugo node has one more PUB/SUB connection per Redis Cluster node for join and leave. With sharded PUB/SUB, [presence_leave_on_expire](../server/engines.md#engineredispresence_leave_on_expire) and ordered presence are available in Redis Cluster. With [channel state events](./channel_events.md) in Redis Cluster, presence uses the `num_partitions` of channel state instead, whatever `sharded_pub_sub_partitions` says.
 
 Here is how to enable sharded PUB/SUB in Centrifugo PRO:
 
@@ -30146,20 +30454,20 @@ The [`connections`](./connections.md) admin API supports `label_filter` as a fle
 
 New in Centrifugo PRO v6.9.7
 
-Centrifugo PRO sends publications to the broker in groups instead of one by one. This works with Redis and Memory engines and is enabled by default.
+Centrifugo PRO can send several publications to the broker together, which takes less CPU in Centrifugo and Redis. It works with Redis and Memory engines and is enabled by default. See [Faster publishing](./performance.md#faster-publishing) for the numbers.
 
-* **Single publications** – server API [`publish`](../server/server_api.md#publish) over HTTP and GRPC, publications from [async consumers](../server/consumers.md), client-side publications (including ones going through the publish proxy), and [`broadcast`](../server/server_api.md#broadcast) into one channel. When Centrifugo is not busy, each publication goes to the broker right away, as before. Under load, when two sends to the broker are already in progress, a new publication waits for one of them to finish, and all publications waiting by then go out together. A publication waits for this no longer than 250 microseconds.
-* **Server API requests with many publications** – [`broadcast`](../server/server_api.md#broadcast) into several channels and [`batch`](../server/server_api.md#batch), sequential or parallel. The request hands its publications to the broker together, without waiting for other requests. With Redis, they reach Redis in a few pipelined calls, each covering many publications, instead of one command per publication. In a batch, only publish commands next to each other are handed over together: another command between them splits them, and runs only after the publications written before it. For a broadcast, Centrifugo PRO also does not start a separate goroutine for each channel.
+* **Single publications** – server API [`publish`](../server/server_api.md#publish), [`broadcast`](../server/server_api.md#broadcast) into one channel, publications from [async consumers](../server/consumers.md) and from clients. At low load they are sent right away. Under load, a publication may wait up to 250 microseconds.
+* **Publications of one [`batch`](../server/server_api.md#batch) or [`broadcast`](../server/server_api.md#broadcast) request** are sent together, without waiting for other requests. In a batch, a command of another type between publish commands runs only after the publications before it.
 
 Each call returns after its own publication is sent, so publications made one after another keep their order.
 
-Grouping reduces CPU usage of Centrifugo and Redis, and the latency of batch requests. See [Faster publishing](./performance.md#faster-publishing) for more details.
+The gain is smaller in Redis Cluster without [sharded PUB/SUB](./scalability.md#redis-cluster-sharded-pubsub), and with history based on Redis lists ([`history_use_lists`](../server/engines.md#engineredishistory_use_lists)). With other brokers, like NATS or PostgreSQL, there is little gain, but the note about order between channels below still applies.
 
 ### What changes for applications
 
 **Order between channels.** Publications of one channel always take effect in the order they were written. A sequential batch no longer waits for one publication before starting the next, so publications to different channels may be applied in another order. Centrifugo never guaranteed that order to subscribers: with Redis, publications coming back from Redis are processed concurrently, spread by channel name, so a client subscribed to both channels could receive them in another order even before.
 
-**Errors.** Mostly unchanged: as before, an error may come after a publication was written, so use `idempotency_key` to make retries safe. Publications which share one Redis call share its outcome, so a problem with one channel's Redis keys may fail the other publications in that call too.
+**Errors.** Mostly unchanged: as before, an error may come after a publication was written, so use `idempotency_key` to make retries safe. Publications sent together may also fail together, so a problem with one channel may affect others.
 
 To get the previous behavior back for a namespace, use `publication_grouping_disabled` described below.
 
@@ -30200,17 +30508,6 @@ A [channel namespace](../server/channels.md#channel-options) option, a duration,
 The delay applies to single publications only: batches, and broadcasts into several channels, never wait. It can be set only for namespaces using Redis or Memory engines, and can not be combined with `publication_grouping_disabled`.
 
 Client commands of one connection are processed one by one unless [`client.concurrency`](../server/configuration.md#clientconcurrency) is set, so with the delay a client's next command waits for its delayed publication.
-
-### How much gets grouped
-
-With Redis, publications are always sent to Redis in a pipeline. How many publications may share a single Redis call depends on the setup:
-
-* A single Redis instance: publications to many channels may share a call.
-* Redis Cluster with [sharded PUB/SUB](./scalability.md#redis-cluster-sharded-pubsub): publications to channels of the same partition may share a call.
-* Redis Cluster without sharded PUB/SUB: a call only carries publications of one channel, so the gain is smaller.
-* Redis history based on lists ([`history_use_lists`](../server/engines.md#engineredishistory_use_lists)): each publication with history is a separate call.
-
-Other brokers (like NATS or PostgreSQL) do not group publications: single publications are sent one by one, and publications of a batch or a broadcast are sent as concurrent single publishes – so the note about order between channels still applies to them, with little performance gain.
 
 ## See also
 
@@ -31421,9 +31718,9 @@ No, join/leave events are only available in the client protocol. In most cases j
 
 ### How scalable is the online presence and join/leave features?
 
-Online presence is good for channels with a reasonably small number of active subscribers. As soon as there are tons of active subscribers, presence information becomes very expensive in terms of bandwidth (as it contains full information about all clients in a channel).
+The client protocol presence call returns all clients of a channel in one reply, so for clients it is good for channels with a reasonably small number of active subscribers. For large channels read presence from your backend with the server API [presence](../server/server_api.md#presence) method, which can return it in pages, optionally ordered by join time.
 
-There is `presence_stats` API method that can be helpful if you only need to know the number of clients (or unique users) in a channel. But in the case of the Redis engine even `presence_stats` call is not optimized for channels with more than several thousand active subscribers.
+The `presence_stats` API method returns the number of clients (and unique users) in a channel without reading the clients, which is cheap also for large channels.
 
 You may consider using a separate service to deal with presence status information that provides information in near real-time maybe with some reasonable approximation. Centrifugo PRO provides a [user status](../pro/user_status.md) feature which may fit your needs.
 
@@ -41921,3 +42218,100 @@ So if your fleet is not WebSocket, the CPU win and one of the four memory wins
 still apply.
 
 Together they roughly halve the CPU and cut the memory of a large idle connection pool by 60% — enough to hold a million idle connections on a single 16-core node with half its RAM to spare. If your workload is a lot of connections that mostly wait, they're worth turning on.
+
+---
+
+## Presence and join/leave in one place
+
+import PresenceJoinBeforeAfterDiagram from '@site/src/components/PresenceJoinBeforeAfterDiagram';
+import PresenceSweepDiagram from '@site/src/components/PresenceSweepDiagram';
+
+Centrifugo can keep [presence](/docs/server/presence) of a channel, the list of clients subscribed to it right now, and send [join and leave events](/docs/server/channels#join_leave) when clients subscribe and unsubscribe. Centrifugo v6.11.0 improves this in three ways:
+
+* **A better design.** Presence and its join or leave event are now changed together. With Redis it is one call instead of two, so one can't happen without the other.
+* **Presence page by page.** The server API can read the presence of large channels in pages.
+* **Ordered presence.** The server API can return clients by join time, oldest or newest first.
+
+There is also a new option to send leaves for clients of a crashed node.
+
+<!--truncate-->
+
+## How it worked before
+
+When a client subscribed, its node did two independent things: it added the client to presence through the presence manager, and it published a join through the broker. Unsubscribe was the same in reverse. Each step could fail without the other, so subscribers could see a join for a client which was not in presence, or miss one for a client which was.
+
+Presence entries expire unless the client's connection confirms them: a connection refreshes its entries every `client.presence_update_interval`, and an entry not refreshed within `presence_ttl` is gone. When a node crashed, its clients stopped being refreshed and disappeared from presence about a minute later. No leave was published for them, because the node which would have published it was the one that crashed. A member list built from joins and leaves kept those clients forever.
+
+Expired entries are removed when somebody reads presence: the presence call and presence stats delete them before answering. So by default such a read is also a write to Redis. This is still the default in v6.11.0, but the new option below changes it, and reading page by page never deletes anything.
+
+## How it works now
+
+Presence and join/leave now sit behind one interface, the presence manager. Before, they were split: presence lived in the presence manager, join/leave in the broker. Now the presence manager is responsible for both, so it can change presence and send the event together.
+
+With Redis, one Lua script adds the client to presence and publishes the join, and another removes it and publishes the leave. Both happen or neither does. Delivery of join and leave to subscribers stays at most once, as before.
+
+Here is what happens when a client subscribes, before and now. Switch to the second tab to see what happens if the connection to Redis is lost at a bad moment:
+
+<PresenceJoinBeforeAfterDiagram />
+
+Round trips to Redis for presence and join/leave, for one client in one channel:
+
+| | v6.10 | v6.11 |
+|---|---|---|
+| Subscribe: add to presence, send join | 2 | **1** |
+| Unsubscribe or disconnect: remove from presence, send leave | 2 | **1** |
+| Periodic presence update | 1 | 1 |
+
+The two calls were made one after another. So if a round trip to Redis takes 1 ms, this part of a subscribe took about 2 ms, and now takes about 1 ms.
+
+By default expired presence works as before: clients of a crashed node disappear from presence after `presence_ttl`, without a leave, and Redis does no extra work for them.
+
+If your application needs those leaves, turn on the new [presence_leave_on_expire](/docs/server/engines#engineredispresence_leave_on_expire) option. Centrifugo nodes then periodically sweep expired presence: one script call removes expired entries of a channel and publishes their leaves. When a node crashes, its clients' entries expire, and the other nodes publish their leaves. Nodes share this work, and a leave is not published twice.
+
+<PresenceSweepDiagram />
+
+With this option, presence and presence stats calls only skip expired entries and no longer write to Redis. Without it, they delete expired entries, as before.
+
+## What changes for your application
+
+Your application code and client SDKs don't need changes. With the default configuration, the Redis cost of presence updates stays close to v6.10.
+
+Some setups need attention during the upgrade:
+
+* While nodes of the old version and v6.11.0 nodes run together, they don't see each other's join and leave events.
+* If you limit permissions with Redis ACL or in Nats, the Centrifugo user may need more of them.
+* With several nodes and `presence_manager` of the type `memory`, join and leave reach only clients of the same node. Use a Redis presence manager.
+* With a Redis `broker` and no `presence_manager`, presence is now kept in the Redis of the broker, not in the memory of each node.
+
+See the upgrade notes in the [v6.11.0 release](https://github.com/centrifugal/centrifugo/releases/tag/v6.11.0) for the details.
+
+With `presence_leave_on_expire`, clients of a crashed node get a leave, usually within 30 seconds after `presence_ttl` (default `60s`). If Redis loses presence data, connections still subscribed send their join again on the next presence update. The price is about 1.5 times the Redis CPU per presence update and about 30% more Redis memory for presence. That is why the option is off by default. It is not supported in Redis Cluster.
+
+## Presence page by page
+
+Returning a big channel's presence in one response does not scale, so the [presence server API](/docs/server/server_api#presence) now reads it in pages. Set `limit`, then pass the `next_cursor` of each response as `cursor` of the next request, until `next_cursor` is empty. These pages work like Redis `SCAN`: a client present during the whole paging is returned at least once, possibly twice, so deduplicate by client ID.
+
+## Ordered presence
+
+Some applications need an order, for example to show the first members of a room or the latest arrivals. For them there is a new channel option, [presence_ordered](/docs/server/channels#presence_ordered). With it, Centrifugo keeps the time each client joined, and a presence request with `ordered` returns clients oldest first, or newest first with `reverse`:
+
+```bash
+curl --header "X-API-Key: <API_KEY>" \
+  --request POST \
+  --data '{"channel": "chat", "ordered": true, "reverse": true, "limit": 100}' \
+  http://localhost:8000/api/presence
+```
+
+Each entry carries `joined_at`, the join time in Unix milliseconds. It is set when the client subscribes and kept by its presence updates, so a page shows how long each member has been in the channel. Ordered pages are exact: each has `limit` clients except the last (rarely, a page has fewer if it skipped expired clients, so always continue until `next_cursor` is empty), and no client is returned twice.
+
+Ordered presence costs one more Redis sorted set per channel, written when clients subscribe and unsubscribe. It works with presence in Redis and in node memory. With Redis it requires `presence_leave_on_expire`, and is not available with `presence_hash_field_ttl`, nor in Redis Cluster. Centrifugo refuses to start with such a config.
+
+Paging and ordering are for your backend, through the server API: that is where we recommend reading the presence of large channels. We don't recommend exposing it to clients directly. The client protocol presence call keeps returning the whole channel in one reply, and paging or ordering are unlikely to be added to it.
+
+## In Centrifugo PRO
+
+Everything above is in the open-source Centrifugo. Centrifugo PRO v6.11.0 also makes presence with Redis about twice cheaper in CPU, with nothing to configure, and supports `presence_leave_on_expire` and ordered presence in Redis Cluster with [sharded PUB/SUB](/docs/pro/scalability#redis-cluster-sharded-pubsub). See [the numbers](/docs/pro/performance#cheaper-presence) in the docs.
+
+## Summary
+
+Presence and join/leave are now changed by one Redis call: more robust, and one round trip instead of two. Clients of crashed nodes can get a leave with a new option, and the server API reads large channels page by page, optionally in join order. See [channels](/docs/server/channels#join_leave) and [presence](/docs/server/presence) docs for the details.

@@ -4,11 +4,209 @@
         <title></title>
         <link>https://centrifugal.dev/blog</link>
         <description></description>
-        <lastBuildDate>Mon, 17 Aug 2026 00:00:00 GMT</lastBuildDate>
+        <lastBuildDate>Tue, 29 Dec 2026 00:00:00 GMT</lastBuildDate>
         <docs>https://validator.w3.org/feed/docs/rss2.html</docs>
         <generator>https://github.com/jpmonette/feed</generator>
         <language>en</language>
         <copyright>Centrifugal Labs LTD</copyright>
+        <item>
+            <title><![CDATA[Presence and join/leave in one place]]></title>
+            <link>https://centrifugal.dev/blog/2026/12/29/presence-join-leave</link>
+            <guid>https://centrifugal.dev/blog/2026/12/29/presence-join-leave</guid>
+            <pubDate>Tue, 29 Dec 2026 00:00:00 GMT</pubDate>
+            <description><![CDATA[Centrifugo v6.11.0 saves presence and sends join/leave events in one Redis call: more robust, and one round trip instead of two. A new option sends a leave for clients of a crashed server. Presence of large channels can be read page by page, sorted by join time if needed.]]></description>
+            <content:encoded><![CDATA[<p>Centrifugo can keep <a class="" href="https://centrifugal.dev/docs/server/presence">presence</a> of a channel, the list of clients subscribed to it right now, and send <a class="" href="https://centrifugal.dev/docs/server/channels#join_leave">join and leave events</a> when clients subscribe and unsubscribe. Centrifugo v6.11.0 improves this in three ways:</p>
+<ul>
+<li class=""><strong>A better design.</strong> Presence and its join or leave event are now changed together. With Redis it is one call instead of two, so one can't happen without the other.</li>
+<li class=""><strong>Presence page by page.</strong> The server API can read the presence of large channels in pages.</li>
+<li class=""><strong>Ordered presence.</strong> The server API can return clients by join time, oldest or newest first.</li>
+</ul>
+<p>There is also a new option to send leaves for clients of a crashed node.</p>
+<h2 class="anchor anchorTargetHideOnScrollNavbar_vjPI" id="how-it-worked-before">How it worked before<a href="https://centrifugal.dev/blog/2026/12/29/presence-join-leave#how-it-worked-before" class="hash-link" aria-label="Direct link to How it worked before" title="Direct link to How it worked before" translate="no">​</a></h2>
+<p>When a client subscribed, its node did two independent things: it added the client to presence through the presence manager, and it published a join through the broker. Unsubscribe was the same in reverse. Each step could fail without the other, so subscribers could see a join for a client which was not in presence, or miss one for a client which was.</p>
+<p>Presence entries expire unless the client's connection confirms them: a connection refreshes its entries every <code>client.presence_update_interval</code>, and an entry not refreshed within <code>presence_ttl</code> is gone. When a node crashed, its clients stopped being refreshed and disappeared from presence about a minute later. No leave was published for them, because the node which would have published it was the one that crashed. A member list built from joins and leaves kept those clients forever.</p>
+<p>Expired entries are removed when somebody reads presence: the presence call and presence stats delete them before answering. So by default such a read is also a write to Redis. This is still the default in v6.11.0, but the new option below changes it, and reading page by page never deletes anything.</p>
+<h2 class="anchor anchorTargetHideOnScrollNavbar_vjPI" id="how-it-works-now">How it works now<a href="https://centrifugal.dev/blog/2026/12/29/presence-join-leave#how-it-works-now" class="hash-link" aria-label="Direct link to How it works now" title="Direct link to How it works now" translate="no">​</a></h2>
+<p>Presence and join/leave now sit behind one interface, the presence manager. Before, they were split: presence lived in the presence manager, join/leave in the broker. Now the presence manager is responsible for both, so it can change presence and send the event together.</p>
+<p>With Redis, one Lua script adds the client to presence and publishes the join, and another removes it and publishes the leave. Both happen or neither does. Delivery of join and leave to subscribers stays at most once, as before.</p>
+<p>Here is what happens when a client subscribes, before and now. Switch to the second tab to see what happens if the connection to Redis is lost at a bad moment:</p>
+<div style="border-radius:10px;background-color:#17171b;margin:1.2rem 0;padding:12px 12px 4px"><style>
+  .pjba-a { animation-duration: 7s; animation-iteration-count: infinite; animation-timing-function: linear; animation-fill-mode: both; }
+  .pjba-bar { transform-box: fill-box; transform-origin: left center; }
+  .pjba-btn { font: 600 13px system-ui, sans-serif; padding: 6px 12px; border-radius: 7px; border: 1px solid #44464f; background: transparent; color: #ddd; cursor: pointer; }
+  .pjba-btn[aria-pressed="true"] { background: #5b8def; border-color: #5b8def; color: #fff; }
+  .pjba-btn:focus-visible { outline: 2px solid #f5c451; outline-offset: 2px; }
+  
+  @keyframes pjba-show0 {
+    0%, 5.71% { opacity: 0 }
+    7.86%, 94.29% { opacity: 1 }
+    97.14%, 100% { opacity: 0 }
+  }
+  @keyframes pjba-show1 {
+    0%, 18.57% { opacity: 0 }
+    20.71%, 94.29% { opacity: 1 }
+    97.14%, 100% { opacity: 0 }
+  }
+  @keyframes pjba-show2 {
+    0%, 31.43% { opacity: 0 }
+    33.57%, 94.29% { opacity: 1 }
+    97.14%, 100% { opacity: 0 }
+  }
+  @keyframes pjba-show3 {
+    0%, 44.29% { opacity: 0 }
+    46.43%, 94.29% { opacity: 1 }
+    97.14%, 100% { opacity: 0 }
+  }
+  @keyframes pjba-show4 {
+    0%, 57.14% { opacity: 0 }
+    59.29%, 94.29% { opacity: 1 }
+    97.14%, 100% { opacity: 0 }
+  }
+  
+  @keyframes pjba-lost0 {
+    0%, 12.14% { opacity: 0 }
+    14.29%, 94.29% { opacity: 1 }
+    97.14%, 100% { opacity: 0 }
+  }
+  
+  @keyframes pjba-lost2 {
+    0%, 37.86% { opacity: 0 }
+    40.00%, 94.29% { opacity: 1 }
+    97.14%, 100% { opacity: 0 }
+  }
+  
+  @keyframes pjba-sent1 {
+    0%, 31.43% { opacity: 0 }
+    33.57%, 94.29% { opacity: 1 }
+    97.14%, 100% { opacity: 0 }
+  }
+  
+  @keyframes pjba-sent3 {
+    0%, 57.14% { opacity: 0 }
+    59.29%, 94.29% { opacity: 1 }
+    97.14%, 100% { opacity: 0 }
+  }
+  
+  @keyframes pjba-add {
+    0%, 5.71% { opacity: 0; transform: translate(0, 0) }
+    6.43% { opacity: 1 }
+    17.86% { opacity: 1 }
+    18.57%, 100% { opacity: 0; transform: translate(190px, -17px) }
+  }
+  
+  @keyframes pjba-addback {
+    0%, 18.57% { opacity: 0; transform: translate(0, 0) }
+    19.29% { opacity: 1 }
+    30.71% { opacity: 1 }
+    31.43%, 100% { opacity: 0; transform: translate(-190px, 17px) }
+  }
+  
+  @keyframes pjba-join {
+    0%, 31.43% { opacity: 0; transform: translate(0, 0) }
+    32.14% { opacity: 1 }
+    43.57% { opacity: 1 }
+    44.29%, 100% { opacity: 0; transform: translate(190px, 17px) }
+  }
+  
+  @keyframes pjba-joinback {
+    0%, 44.29% { opacity: 0; transform: translate(0, 0) }
+    45.00% { opacity: 1 }
+    56.43% { opacity: 1 }
+    57.14%, 100% { opacity: 0; transform: translate(-190px, -17px) }
+  }
+  
+  @keyframes pjba-joinlost {
+    0%, 31.43% { opacity: 0; transform: translate(0, 0) }
+    32.14% { opacity: 1 }
+    37.14% { opacity: 1 }
+    37.86%, 100% { opacity: 0; transform: translate(95px, 8.5px) }
+  }
+  
+  @keyframes pjba-both {
+    0%, 5.71% { opacity: 0; transform: translate(0, 0) }
+    6.43% { opacity: 1 }
+    17.86% { opacity: 1 }
+    18.57%, 100% { opacity: 0; transform: translate(190px, 0px) }
+  }
+  
+  @keyframes pjba-bothback {
+    0%, 18.57% { opacity: 0; transform: translate(0, 0) }
+    19.29% { opacity: 1 }
+    30.71% { opacity: 1 }
+    31.43%, 100% { opacity: 0; transform: translate(-190px, 0px) }
+  }
+  
+  @keyframes pjba-bothlost {
+    0%, 5.71% { opacity: 0; transform: translate(0, 0) }
+    6.43% { opacity: 1 }
+    11.43% { opacity: 1 }
+    12.14%, 100% { opacity: 0; transform: translate(95px, 0px) }
+  }
+  
+  @keyframes pjba-event3 {
+    0%, 44.29% { opacity: 0; transform: translate(0, 0) }
+    45.00% { opacity: 1 }
+    56.43% { opacity: 1 }
+    57.14%, 100% { opacity: 0; transform: translate(126px, 0px) }
+  }
+  
+  @keyframes pjba-event1 {
+    0%, 18.57% { opacity: 0; transform: translate(0, 0) }
+    19.29% { opacity: 1 }
+    30.71% { opacity: 1 }
+    31.43%, 100% { opacity: 0; transform: translate(126px, 0px) }
+  }
+  
+  @keyframes pjba-rtt1 {
+    0%, 5.71% { transform: scaleX(0); opacity: 1 }
+    31.43%, 94.29% { transform: scaleX(1); opacity: 1 }
+    97.14%, 100% { transform: scaleX(1); opacity: 0 }
+  }
+  
+  @keyframes pjba-rtt2 {
+    0%, 31.43% { transform: scaleX(0); opacity: 1 }
+    57.14%, 94.29% { transform: scaleX(1); opacity: 1 }
+    97.14%, 100% { transform: scaleX(1); opacity: 0 }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .pjba-a { animation: none !important; }
+    .pjba-packet { opacity: 0; }
+  }
+</style><div style="display:flex;flex-wrap:wrap;gap:8px;padding:0 4px 8px"><button type="button" class="pjba-btn" aria-pressed="true">Client subscribes</button><button type="button" class="pjba-btn" aria-pressed="false">Connection to Redis is lost</button></div><div style="overflow-x:auto"><svg viewBox="0 0 720 352" role="img" aria-label="A client subscribes. Before: two calls to Redis, one after another. Now: one call adds the client to presence and sends the join." style="width:100%;min-width:560px;height:auto;display:block"><g transform="translate(0 0)"><text x="20" y="22" font-size="15" font-weight="bold" fill="#ddd" font-family="system-ui, sans-serif">Before: two calls</text><line x1="126" y1="84" x2="338" y2="84" stroke="#3a3c45" stroke-width="1.5" stroke-dasharray="4 4"></line><line x1="502" y1="101" x2="590" y2="101" stroke="#3a3c45" stroke-width="1.5" stroke-dasharray="4 4"></line><rect x="20" y="62" width="106" height="44" rx="8" fill="#23242b" stroke="#5bef7b" stroke-width="1.5"></rect><text x="73" y="81" font-size="12.5" font-weight="600" fill="#5bef7b" text-anchor="middle" font-family="system-ui, sans-serif">Centrifugo</text><text x="73" y="96" font-size="11" fill="#9a9a9a" text-anchor="middle" font-family="system-ui, sans-serif">node</text><rect x="340" y="24" width="160" height="104" rx="9" fill="#23242b" stroke="#f5c451" stroke-width="1.8"></rect><text x="420" y="43" font-size="13" font-weight="bold" fill="#f5c451" text-anchor="middle" font-family="system-ui, sans-serif">Redis</text><g><rect x="352" y="53" width="136" height="28" rx="6" fill="#17171b" stroke="#55575f"></rect><text x="362" y="71" font-size="12" fill="#9a9a9a" font-family="system-ui, sans-serif">presence</text><g class="pjba-a" style="animation-name:pjba-show1"><rect x="352" y="53" width="136" height="28" rx="6" fill="#17171b" stroke="#5bef7b" stroke-width="1.6"></rect><text x="420" y="71" font-size="12" font-weight="600" fill="#5bef7b" text-anchor="middle" font-family="system-ui, sans-serif">client added</text></g></g><g><rect x="352" y="87" width="136" height="28" rx="6" fill="#17171b" stroke="#55575f"></rect><text x="362" y="105" font-size="12" fill="#9a9a9a" font-family="system-ui, sans-serif">PUB/SUB</text><g class="pjba-a" style="animation-name:pjba-show3"><rect x="352" y="87" width="136" height="28" rx="6" fill="#17171b" stroke="#5bef7b" stroke-width="1.6"></rect><text x="420" y="105" font-size="12" font-weight="600" fill="#5bef7b" text-anchor="middle" font-family="system-ui, sans-serif">join sent</text></g></g><rect x="592" y="79" width="108" height="44" rx="8" fill="#23242b" stroke="#55575f" stroke-width="1.5"></rect><text x="646" y="97" font-size="12.5" fill="#ddd" text-anchor="middle" font-family="system-ui, sans-serif">subscribers</text><text class="pjba-a" style="animation-name:pjba-sent3" x="646" y="113" font-size="11.5" font-weight="600" fill="#ef9a5b" text-anchor="middle" font-family="system-ui, sans-serif">got join</text><g><rect x="20" y="141" width="140" height="18" rx="5" fill="#23242b"></rect><rect class="pjba-a pjba-bar" style="animation-name:pjba-rtt1" x="20" y="141" width="140" height="18" rx="5" fill="#5b8def"></rect><text x="90" y="154" font-size="11" font-weight="600" fill="#fff" text-anchor="middle" font-family="system-ui, sans-serif">round trip 1</text></g><g><rect x="166" y="141" width="140" height="18" rx="5" fill="#23242b"></rect><rect class="pjba-a pjba-bar" style="animation-name:pjba-rtt2" x="166" y="141" width="140" height="18" rx="5" fill="#5b8def"></rect><text x="236" y="154" font-size="11" font-weight="600" fill="#fff" text-anchor="middle" font-family="system-ui, sans-serif">round trip 2</text></g><g class="pjba-a pjba-packet" style="animation-name:pjba-add"><rect x="104" y="74" width="44" height="20" rx="6" fill="#5b8def"></rect><text x="126" y="88" font-size="11" font-weight="600" fill="#111" text-anchor="middle" font-family="system-ui, sans-serif">add</text></g><g class="pjba-a pjba-packet" style="animation-name:pjba-addback"><rect x="301" y="57" width="30" height="20" rx="6" fill="#5bef7b"></rect><text x="316" y="71" font-size="11" font-weight="600" fill="#111" text-anchor="middle" font-family="system-ui, sans-serif">ok</text></g><g class="pjba-a pjba-packet" style="animation-name:pjba-join"><rect x="104" y="74" width="44" height="20" rx="6" fill="#ef9a5b"></rect><text x="126" y="88" font-size="11" font-weight="600" fill="#111" text-anchor="middle" font-family="system-ui, sans-serif">join</text></g><g class="pjba-a pjba-packet" style="animation-name:pjba-joinback"><rect x="301" y="91" width="30" height="20" rx="6" fill="#5bef7b"></rect><text x="316" y="105" font-size="11" font-weight="600" fill="#111" text-anchor="middle" font-family="system-ui, sans-serif">ok</text></g><g class="pjba-a pjba-packet" style="animation-name:pjba-event3"><rect x="468" y="91" width="44" height="20" rx="6" fill="#ef9a5b"></rect><text x="490" y="105" font-size="11" font-weight="600" fill="#111" text-anchor="middle" font-family="system-ui, sans-serif">join</text></g><text class="pjba-a" style="animation-name:pjba-show4" x="340" y="154" font-size="13" font-weight="600" fill="#f5c451" font-family="system-ui, sans-serif">Done after 2 round trips</text></g><line x1="20" y1="174" x2="700" y2="174" stroke="#2c2e36"></line><g transform="translate(0 184)"><text x="20" y="22" font-size="15" font-weight="bold" fill="#ddd" font-family="system-ui, sans-serif">v6.11.0: one call</text><line x1="126" y1="84" x2="338" y2="84" stroke="#3a3c45" stroke-width="1.5" stroke-dasharray="4 4"></line><line x1="502" y1="101" x2="590" y2="101" stroke="#3a3c45" stroke-width="1.5" stroke-dasharray="4 4"></line><rect x="20" y="62" width="106" height="44" rx="8" fill="#23242b" stroke="#5bef7b" stroke-width="1.5"></rect><text x="73" y="81" font-size="12.5" font-weight="600" fill="#5bef7b" text-anchor="middle" font-family="system-ui, sans-serif">Centrifugo</text><text x="73" y="96" font-size="11" fill="#9a9a9a" text-anchor="middle" font-family="system-ui, sans-serif">node</text><rect x="340" y="24" width="160" height="104" rx="9" fill="#23242b" stroke="#f5c451" stroke-width="1.8"></rect><text x="420" y="43" font-size="13" font-weight="bold" fill="#f5c451" text-anchor="middle" font-family="system-ui, sans-serif">Redis</text><g><rect x="352" y="53" width="136" height="28" rx="6" fill="#17171b" stroke="#55575f"></rect><text x="362" y="71" font-size="12" fill="#9a9a9a" font-family="system-ui, sans-serif">presence</text><g class="pjba-a" style="animation-name:pjba-show1"><rect x="352" y="53" width="136" height="28" rx="6" fill="#17171b" stroke="#5bef7b" stroke-width="1.6"></rect><text x="420" y="71" font-size="12" font-weight="600" fill="#5bef7b" text-anchor="middle" font-family="system-ui, sans-serif">client added</text></g></g><g><rect x="352" y="87" width="136" height="28" rx="6" fill="#17171b" stroke="#55575f"></rect><text x="362" y="105" font-size="12" fill="#9a9a9a" font-family="system-ui, sans-serif">PUB/SUB</text><g class="pjba-a" style="animation-name:pjba-show1"><rect x="352" y="87" width="136" height="28" rx="6" fill="#17171b" stroke="#5bef7b" stroke-width="1.6"></rect><text x="420" y="105" font-size="12" font-weight="600" fill="#5bef7b" text-anchor="middle" font-family="system-ui, sans-serif">join sent</text></g></g><rect x="592" y="79" width="108" height="44" rx="8" fill="#23242b" stroke="#55575f" stroke-width="1.5"></rect><text x="646" y="97" font-size="12.5" fill="#ddd" text-anchor="middle" font-family="system-ui, sans-serif">subscribers</text><text class="pjba-a" style="animation-name:pjba-sent1" x="646" y="113" font-size="11.5" font-weight="600" fill="#ef9a5b" text-anchor="middle" font-family="system-ui, sans-serif">got join</text><g><rect x="20" y="141" width="140" height="18" rx="5" fill="#23242b"></rect><rect class="pjba-a pjba-bar" style="animation-name:pjba-rtt1" x="20" y="141" width="140" height="18" rx="5" fill="#5b8def"></rect><text x="90" y="154" font-size="11" font-weight="600" fill="#fff" text-anchor="middle" font-family="system-ui, sans-serif">round trip 1</text></g><g class="pjba-a pjba-packet" style="animation-name:pjba-both"><rect x="89" y="74" width="74" height="20" rx="6" fill="#5b8def"></rect><text x="126" y="88" font-size="11" font-weight="600" fill="#111" text-anchor="middle" font-family="system-ui, sans-serif">add + join</text></g><g class="pjba-a pjba-packet" style="animation-name:pjba-bothback"><rect x="301" y="74" width="30" height="20" rx="6" fill="#5bef7b"></rect><text x="316" y="88" font-size="11" font-weight="600" fill="#111" text-anchor="middle" font-family="system-ui, sans-serif">ok</text></g><g class="pjba-a pjba-packet" style="animation-name:pjba-event1"><rect x="468" y="91" width="44" height="20" rx="6" fill="#ef9a5b"></rect><text x="490" y="105" font-size="11" font-weight="600" fill="#111" text-anchor="middle" font-family="system-ui, sans-serif">join</text></g><text class="pjba-a" style="animation-name:pjba-show2" x="340" y="154" font-size="13" font-weight="600" fill="#5bef7b" font-family="system-ui, sans-serif">Done after 1 round trip</text></g></svg></div></div>
+<p>Round trips to Redis for presence and join/leave, for one client in one channel:</p>
+<table><thead><tr><th></th><th>v6.10</th><th>v6.11</th></tr></thead><tbody><tr><td>Subscribe: add to presence, send join</td><td>2</td><td><strong>1</strong></td></tr><tr><td>Unsubscribe or disconnect: remove from presence, send leave</td><td>2</td><td><strong>1</strong></td></tr><tr><td>Periodic presence update</td><td>1</td><td>1</td></tr></tbody></table>
+<p>The two calls were made one after another. So if a round trip to Redis takes 1 ms, this part of a subscribe took about 2 ms, and now takes about 1 ms.</p>
+<p>By default expired presence works as before: clients of a crashed node disappear from presence after <code>presence_ttl</code>, without a leave, and Redis does no extra work for them.</p>
+<p>If your application needs those leaves, turn on the new <a class="" href="https://centrifugal.dev/docs/server/engines#engineredispresence_leave_on_expire">presence_leave_on_expire</a> option. Centrifugo nodes then periodically sweep expired presence: one script call removes expired entries of a channel and publishes their leaves. When a node crashes, its clients' entries expire, and the other nodes publish their leaves. Nodes share this work, and a leave is not published twice.</p>
+<svg viewBox="0 0 720 236" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;border-radius:10px;background-color:#17171b;margin:1.2rem 0"><defs><marker id="psw-blue" markerWidth="9" markerHeight="7" refX="8" refY="3.5" orient="auto"><polygon points="0 0, 9 3.5, 0 7" fill="#5b8def"></polygon></marker><marker id="psw-orange" markerWidth="9" markerHeight="7" refX="8" refY="3.5" orient="auto"><polygon points="0 0, 9 3.5, 0 7" fill="#ef9a5b"></polygon></marker></defs><text x="20" y="28" font-size="13" font-weight="bold" fill="#ccc" font-family="system-ui, sans-serif">With presence_leave_on_expire: another node publishes the leaves</text><rect x="24" y="64" width="110" height="40" rx="7" fill="#23242b" stroke="#ef5b5b" stroke-width="1.4" stroke-dasharray="4 3"></rect><text x="79" y="88" font-size="11.5" fill="#ef5b5b" text-anchor="middle" font-family="system-ui, sans-serif">node 1 (crashed)</text><text x="79" y="124" font-size="9.5" fill="#888" text-anchor="middle" font-family="system-ui, sans-serif">clients A, B: no more</text><text x="79" y="137" font-size="9.5" fill="#888" text-anchor="middle" font-family="system-ui, sans-serif">presence updates</text><rect x="250" y="52" width="170" height="132" rx="9" fill="#23242b" stroke="#f5c451" stroke-width="1.8"></rect><text x="335" y="74" font-size="12.5" font-weight="bold" fill="#f5c451" text-anchor="middle" font-family="system-ui, sans-serif">Redis presence</text><g><rect x="266" y="90" width="138" height="22" rx="5" fill="#17171b" stroke="#ef5b5b" stroke-width="1"></rect><text x="276" y="105" font-size="10.5" fill="#ef5b5b" font-family="system-ui, sans-serif">client A</text><text x="394" y="105" font-size="9.5" fill="#ef5b5b" text-anchor="end" font-family="system-ui, sans-serif">expired</text></g><g><rect x="266" y="116" width="138" height="22" rx="5" fill="#17171b" stroke="#ef5b5b" stroke-width="1"></rect><text x="276" y="131" font-size="10.5" fill="#ef5b5b" font-family="system-ui, sans-serif">client B</text><text x="394" y="131" font-size="9.5" fill="#ef5b5b" text-anchor="end" font-family="system-ui, sans-serif">expired</text></g><g><rect x="266" y="142" width="138" height="22" rx="5" fill="#17171b" stroke="#888" stroke-width="1"></rect><text x="276" y="157" font-size="10.5" fill="#ccc" font-family="system-ui, sans-serif">client C</text><text x="394" y="157" font-size="9.5" fill="#888" text-anchor="end" font-family="system-ui, sans-serif">live</text></g><rect x="560" y="64" width="136" height="40" rx="7" fill="#23242b" stroke="#5bef7b" stroke-width="1.4"></rect><text x="628" y="88" font-size="11.5" fill="#5bef7b" text-anchor="middle" font-family="system-ui, sans-serif">node 2: sweep</text><line x1="558" y1="84" x2="422" y2="98" stroke="#5b8def" stroke-width="1.5" marker-end="url(#psw-blue)"></line><text x="490" y="116" font-size="9.5" fill="#888" text-anchor="middle" font-family="system-ui, sans-serif">one script call:</text><text x="490" y="129" font-size="9.5" fill="#888" text-anchor="middle" font-family="system-ui, sans-serif">remove expired,</text><text x="490" y="142" font-size="9.5" fill="#888" text-anchor="middle" font-family="system-ui, sans-serif">publish their leaves</text><rect x="560" y="164" width="136" height="40" rx="7" fill="#23242b" stroke="#5bef7b" stroke-width="1.4"></rect><text x="628" y="188" font-size="11.5" fill="#5bef7b" text-anchor="middle" font-family="system-ui, sans-serif">subscribers</text><line x1="422" y1="166" x2="558" y2="182" stroke="#ef9a5b" stroke-width="1.5" marker-end="url(#psw-orange)"></line><text x="490" y="194" font-size="9.5" fill="#ef9a5b" text-anchor="middle" font-family="system-ui, sans-serif">leave A, leave B</text><text x="335" y="214" font-size="10.5" fill="#888" text-anchor="middle" font-family="system-ui, sans-serif">usually within presence_ttl + 30 seconds after the crash</text></svg>
+<p>With this option, presence and presence stats calls only skip expired entries and no longer write to Redis. Without it, they delete expired entries, as before.</p>
+<h2 class="anchor anchorTargetHideOnScrollNavbar_vjPI" id="what-changes-for-your-application">What changes for your application<a href="https://centrifugal.dev/blog/2026/12/29/presence-join-leave#what-changes-for-your-application" class="hash-link" aria-label="Direct link to What changes for your application" title="Direct link to What changes for your application" translate="no">​</a></h2>
+<p>Your application code and client SDKs don't need changes. With the default configuration, the Redis cost of presence updates stays close to v6.10.</p>
+<p>Some setups need attention during the upgrade:</p>
+<ul>
+<li class="">While nodes of the old version and v6.11.0 nodes run together, they don't see each other's join and leave events.</li>
+<li class="">If you limit permissions with Redis ACL or in Nats, the Centrifugo user may need more of them.</li>
+<li class="">With several nodes and <code>presence_manager</code> of the type <code>memory</code>, join and leave reach only clients of the same node. Use a Redis presence manager.</li>
+<li class="">With a Redis <code>broker</code> and no <code>presence_manager</code>, presence is now kept in the Redis of the broker, not in the memory of each node.</li>
+</ul>
+<p>See the upgrade notes in the <a href="https://github.com/centrifugal/centrifugo/releases/tag/v6.11.0" target="_blank" rel="noopener noreferrer" class="">v6.11.0 release</a> for the details.</p>
+<p>With <code>presence_leave_on_expire</code>, clients of a crashed node get a leave, usually within 30 seconds after <code>presence_ttl</code> (default <code>60s</code>). If Redis loses presence data, connections still subscribed send their join again on the next presence update. The price is about 1.5 times the Redis CPU per presence update and about 30% more Redis memory for presence. That is why the option is off by default. It is not supported in Redis Cluster.</p>
+<h2 class="anchor anchorTargetHideOnScrollNavbar_vjPI" id="presence-page-by-page">Presence page by page<a href="https://centrifugal.dev/blog/2026/12/29/presence-join-leave#presence-page-by-page" class="hash-link" aria-label="Direct link to Presence page by page" title="Direct link to Presence page by page" translate="no">​</a></h2>
+<p>Returning a big channel's presence in one response does not scale, so the <a class="" href="https://centrifugal.dev/docs/server/server_api#presence">presence server API</a> now reads it in pages. Set <code>limit</code>, then pass the <code>next_cursor</code> of each response as <code>cursor</code> of the next request, until <code>next_cursor</code> is empty. These pages work like Redis <code>SCAN</code>: a client present during the whole paging is returned at least once, possibly twice, so deduplicate by client ID.</p>
+<h2 class="anchor anchorTargetHideOnScrollNavbar_vjPI" id="ordered-presence">Ordered presence<a href="https://centrifugal.dev/blog/2026/12/29/presence-join-leave#ordered-presence" class="hash-link" aria-label="Direct link to Ordered presence" title="Direct link to Ordered presence" translate="no">​</a></h2>
+<p>Some applications need an order, for example to show the first members of a room or the latest arrivals. For them there is a new channel option, <a class="" href="https://centrifugal.dev/docs/server/channels#presence_ordered">presence_ordered</a>. With it, Centrifugo keeps the time each client joined, and a presence request with <code>ordered</code> returns clients oldest first, or newest first with <code>reverse</code>:</p>
+<div class="language-bash codeBlockContainer_Ckt0 theme-code-block" style="--prism-color:#bfc7d5;--prism-background-color:#292d3e"><div class="codeBlockContent_QJqH"><pre tabindex="0" class="prism-code language-bash codeBlock_bY9V thin-scrollbar" style="color:#bfc7d5;background-color:#292d3e"><code class="codeBlockLines_e6Vv"><div class="token-line" style="color:#bfc7d5"><span class="token plain">curl --header "X-API-Key: &lt;API_KEY&gt;" \</span><br></div><div class="token-line" style="color:#bfc7d5"><span class="token plain">  --request POST \</span><br></div><div class="token-line" style="color:#bfc7d5"><span class="token plain">  --data '{"channel": "chat", "ordered": true, "reverse": true, "limit": 100}' \</span><br></div><div class="token-line" style="color:#bfc7d5"><span class="token plain">  http://localhost:8000/api/presence</span><br></div></code></pre></div></div>
+<p>Each entry carries <code>joined_at</code>, the join time in Unix milliseconds. It is set when the client subscribes and kept by its presence updates, so a page shows how long each member has been in the channel. Ordered pages are exact: each has <code>limit</code> clients except the last (rarely, a page has fewer if it skipped expired clients, so always continue until <code>next_cursor</code> is empty), and no client is returned twice.</p>
+<p>Ordered presence costs one more Redis sorted set per channel, written when clients subscribe and unsubscribe. It works with presence in Redis and in node memory. With Redis it requires <code>presence_leave_on_expire</code>, and is not available with <code>presence_hash_field_ttl</code>, nor in Redis Cluster. Centrifugo refuses to start with such a config.</p>
+<p>Paging and ordering are for your backend, through the server API: that is where we recommend reading the presence of large channels. We don't recommend exposing it to clients directly. The client protocol presence call keeps returning the whole channel in one reply, and paging or ordering are unlikely to be added to it.</p>
+<h2 class="anchor anchorTargetHideOnScrollNavbar_vjPI" id="in-centrifugo-pro">In Centrifugo PRO<a href="https://centrifugal.dev/blog/2026/12/29/presence-join-leave#in-centrifugo-pro" class="hash-link" aria-label="Direct link to In Centrifugo PRO" title="Direct link to In Centrifugo PRO" translate="no">​</a></h2>
+<p>Everything above is in the open-source Centrifugo. Centrifugo PRO v6.11.0 also makes presence with Redis about twice cheaper in CPU, with nothing to configure, and supports <code>presence_leave_on_expire</code> and ordered presence in Redis Cluster with <a class="" href="https://centrifugal.dev/docs/pro/scalability#redis-cluster-sharded-pubsub">sharded PUB/SUB</a>. See <a class="" href="https://centrifugal.dev/docs/pro/performance#cheaper-presence">the numbers</a> in the docs.</p>
+<h2 class="anchor anchorTargetHideOnScrollNavbar_vjPI" id="summary">Summary<a href="https://centrifugal.dev/blog/2026/12/29/presence-join-leave#summary" class="hash-link" aria-label="Direct link to Summary" title="Direct link to Summary" translate="no">​</a></h2>
+<p>Presence and join/leave are now changed by one Redis call: more robust, and one round trip instead of two. Clients of crashed nodes can get a leave with a new option, and the server API reads large channels page by page, optionally in join order. See <a class="" href="https://centrifugal.dev/docs/server/channels#join_leave">channels</a> and <a class="" href="https://centrifugal.dev/docs/server/presence">presence</a> docs for the details.</p>]]></content:encoded>
+            <category>centrifugo</category>
+            <category>presence</category>
+            <category>redis</category>
+        </item>
         <item>
             <title><![CDATA[Tuning Centrifugo PRO for large number of idle WebSocket connections]]></title>
             <link>https://centrifugal.dev/blog/2026/08/17/tuning-idle-connections</link>

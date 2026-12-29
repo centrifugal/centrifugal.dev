@@ -18,8 +18,8 @@
 
 
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.3/font/bootstrap-icons.css"><link rel="stylesheet" href="/assets/css/styles.46887012.css">
-<script src="/assets/js/runtime~main.897be8ef.js" defer="defer"></script>
-<script src="/assets/js/main.e98a92d4.js" defer="defer"></script>
+<script src="/assets/js/runtime~main.e9e27a17.js" defer="defer"></script>
+<script src="/assets/js/main.72fb5dc4.js" defer="defer"></script>
 </head>
 <body>
 <svg style="display: none;"><defs>
@@ -221,6 +221,15 @@
 <li class=""><strong>Labels:</strong> channel_namespace</li>
 <li class=""><strong>Description:</strong> Measures the number of publications recovered by clients.</li>
 <li class=""><strong>Usage:</strong> Use this metric to monitor the effectiveness of the recovery process.</li>
+</ul>
+<h4 class="anchor anchorTargetHideOnScrollNavbar_vjPI" id="centrifugo_transport_publication_write_lag_seconds">centrifugo_transport_publication_write_lag_seconds<a href="#centrifugo_transport_publication_write_lag_seconds" class="hash-link" aria-label="Direct link to centrifugo_transport_publication_write_lag_seconds" title="Direct link to centrifugo_transport_publication_write_lag_seconds" translate="no">​</a></h4>
+<p>New in Centrifugo v6.11.0</p>
+<p>Disabled by default, as it is observed for every publication and connection. To enable it set <code>prometheus.publication_write_lag_histogram</code> option to <code>true</code>.</p>
+<ul>
+<li class=""><strong>Type:</strong> Histogram</li>
+<li class=""><strong>Labels:</strong> transport, channel_namespace</li>
+<li class=""><strong>Description:</strong> Time from publishing a message to the end of writing it to a subscribed connection.</li>
+<li class=""><strong>Usage:</strong> Shows delivery latency inside Centrifugo, including the broker and client queues. Clocks of nodes must be in sync.</li>
 </ul>
 <h4 class="anchor anchorTargetHideOnScrollNavbar_vjPI" id="centrifugo_node_client_connection_limit">centrifugo_node_client_connection_limit<a href="#centrifugo_node_client_connection_limit" class="hash-link" aria-label="Direct link to centrifugo_node_client_connection_limit" title="Direct link to centrifugo_node_client_connection_limit" translate="no">​</a></h4>
 <ul>

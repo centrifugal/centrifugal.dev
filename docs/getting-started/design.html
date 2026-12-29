@@ -18,8 +18,8 @@
 
 
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.3/font/bootstrap-icons.css"><link rel="stylesheet" href="/assets/css/styles.46887012.css">
-<script src="/assets/js/runtime~main.897be8ef.js" defer="defer"></script>
-<script src="/assets/js/main.e98a92d4.js" defer="defer"></script>
+<script src="/assets/js/runtime~main.e9e27a17.js" defer="defer"></script>
+<script src="/assets/js/main.72fb5dc4.js" defer="defer"></script>
 </head>
 <body>
 <svg style="display: none;"><defs>
@@ -62,7 +62,7 @@
 <p>It is recommended to design an application in a way that users don&#x27;t even notice when Centrifugo does not work. Use graceful degradation. For example, if a user posts a new comment over AJAX to your application backend - you should not rely solely on Centrifugo to receive a new comment from a channel and display it. You should return new comment data in the AJAX call response and render it. This way, the user that posts a comment will think that everything works just fine. Be careful not to draw comments twice in this case because you may also receive the same data from a channel - think about idempotent identifiers for your entities.</p>
 <h2 class="anchor anchorTargetHideOnScrollNavbar_vjPI" id="online-presence-considerations">Online presence considerations<a href="#online-presence-considerations" class="hash-link" aria-label="Direct link to Online presence considerations" title="Direct link to Online presence considerations" translate="no">​</a></h2>
 <p>Online presence in a channel is designed to be eventually consistent. It will return the correct state most of the time. But when using Redis engine, due to network failures and the unexpected shutdown of a Centrifugo node, there are chances that clients can be present in a presence for up to one minute more (until the presence entry expires).</p>
-<p>Also, channel presence does not scale well for channels with a lot of active subscribers. This is due to the fact that presence returns the entire snapshot of all clients in a channel – as soon as the number of active subscribers grows, the response size becomes larger. In some cases, the <code>presence_stats</code> API call can be sufficient to avoid receiving the entire presence state.</p>
+<p>Also, the client protocol presence call returns the entire snapshot of all clients in a channel – as soon as the number of active subscribers grows, the response size becomes larger. For large channels read presence from your backend with the server API <a class="" href="/docs/server/server_api#presence">presence</a> method, in pages, or use <code>presence_stats</code> when the number of clients is enough.</p>
 <h2 class="anchor anchorTargetHideOnScrollNavbar_vjPI" id="scalability-considerations">Scalability considerations<a href="#scalability-considerations" class="hash-link" aria-label="Direct link to Scalability considerations" title="Direct link to Scalability considerations" translate="no">​</a></h2>
 <p>Centrifugo can scale horizontally with built-in Redis engine or with the Nats broker. See <a class="" href="/docs/server/engines">engines</a>.</p>
 <p>All supported brokers are fast – they can handle hundreds of thousands of requests per second. This should be enough for most applications.</p>
