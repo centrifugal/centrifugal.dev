@@ -400,20 +400,20 @@ The [`connections`](./connections.md) admin API supports `label_filter` as a fle
 
 New in Centrifugo PRO v6.9.7
 
-Centrifugo PRO sends publications to the broker in groups instead of one by one. This works with Redis and Memory engines and is enabled by default.
+Centrifugo PRO can send several publications to the broker together, which takes less CPU in Centrifugo and Redis. It works with Redis and Memory engines and is enabled by default. See [Faster publishing](./performance.md#faster-publishing) for the numbers.
 
-* **Single publications** – server API [`publish`](../server/server_api.md#publish) over HTTP and GRPC, publications from [async consumers](../server/consumers.md), client-side publications (including ones going through the publish proxy), and [`broadcast`](../server/server_api.md#broadcast) into one channel. When Centrifugo is not busy, each publication goes to the broker right away, as before. Under load, when two sends to the broker are already in progress, a new publication waits for one of them to finish, and all publications waiting by then go out together. A publication waits for this no longer than 250 microseconds.
-* **Server API requests with many publications** – [`broadcast`](../server/server_api.md#broadcast) into several channels and [`batch`](../server/server_api.md#batch), sequential or parallel. The request hands its publications to the broker together, without waiting for other requests. With Redis, they reach Redis in a few pipelined calls, each covering many publications, instead of one command per publication. In a batch, only publish commands next to each other are handed over together: another command between them splits them, and runs only after the publications written before it. For a broadcast, Centrifugo PRO also does not start a separate goroutine for each channel.
+* **Single publications** – server API [`publish`](../server/server_api.md#publish), [`broadcast`](../server/server_api.md#broadcast) into one channel, publications from [async consumers](../server/consumers.md) and from clients. At low load they are sent right away. Under load, a publication may wait up to 250 microseconds.
+* **Publications of one [`batch`](../server/server_api.md#batch) or [`broadcast`](../server/server_api.md#broadcast) request** are sent together, without waiting for other requests. In a batch, a command of another type between publish commands runs only after the publications before it.
 
 Each call returns after its own publication is sent, so publications made one after another keep their order.
 
-Grouping reduces CPU usage of Centrifugo and Redis, and the latency of batch requests. See [Faster publishing](./performance.md#faster-publishing) for more details.
+The gain is smaller in Redis Cluster without [sharded PUB/SUB](./scalability.md#redis-cluster-sharded-pubsub), and with history based on Redis lists ([`history_use_lists`](../server/engines.md#engineredishistory_use_lists)). With other brokers, like NATS or PostgreSQL, there is little gain, but the note about order between channels below still applies.
 
 ### What changes for applications
 
 **Order between channels.** Publications of one channel always take effect in the order they were written. A sequential batch no longer waits for one publication before starting the next, so publications to different channels may be applied in another order. Centrifugo never guaranteed that order to subscribers: with Redis, publications coming back from Redis are processed concurrently, spread by channel name, so a client subscribed to both channels could receive them in another order even before.
 
-**Errors.** Mostly unchanged: as before, an error may come after a publication was written, so use `idempotency_key` to make retries safe. Publications which share one Redis call share its outcome, so a problem with one channel's Redis keys may fail the other publications in that call too.
+**Errors.** Mostly unchanged: as before, an error may come after a publication was written, so use `idempotency_key` to make retries safe. Publications sent together may also fail together, so a problem with one channel may affect others.
 
 To get the previous behavior back for a namespace, use `publication_grouping_disabled` described below.
 
@@ -454,17 +454,6 @@ A [channel namespace](../server/channels.md#channel-options) option, a duration,
 The delay applies to single publications only: batches, and broadcasts into several channels, never wait. It can be set only for namespaces using Redis or Memory engines, and can not be combined with `publication_grouping_disabled`.
 
 Client commands of one connection are processed one by one unless [`client.concurrency`](../server/configuration.md#clientconcurrency) is set, so with the delay a client's next command waits for its delayed publication.
-
-### How much gets grouped
-
-With Redis, publications are always sent to Redis in a pipeline. How many publications may share a single Redis call depends on the setup:
-
-* A single Redis instance: publications to many channels may share a call.
-* Redis Cluster with [sharded PUB/SUB](./scalability.md#redis-cluster-sharded-pubsub): publications to channels of the same partition may share a call.
-* Redis Cluster without sharded PUB/SUB: a call only carries publications of one channel, so the gain is smaller.
-* Redis history based on lists ([`history_use_lists`](../server/engines.md#engineredishistory_use_lists)): each publication with history is a separate call.
-
-Other brokers (like NATS or PostgreSQL) do not group publications: single publications are sent one by one, and publications of a batch or a broadcast are sent as concurrent single publishes – so the note about order between channels still applies to them, with little performance gain.
 
 ## See also
 

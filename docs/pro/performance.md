@@ -90,7 +90,7 @@ Centrifugo PRO encodes and decodes GRPC API messages with generated code which i
 
 New in Centrifugo PRO v6.9.7
 
-Centrifugo PRO sends publications to the broker in groups instead of one by one: single publications arriving under load are sent together, and the publications of a [`broadcast`](../server/server_api.md#broadcast) or [`batch`](../server/server_api.md#batch) call are handed to the broker together. With Redis and Memory engines, a broadcast also does not start a separate goroutine for each channel. See [Grouped publications](./server_api_enhancements.md#grouped-publications) for how it works, what it changes for applications, and the options.
+Centrifugo PRO makes publishing cheaper with Redis and Memory engines, with nothing to configure. The gain is largest for [`broadcast`](../server/server_api.md#broadcast) and [`batch`](../server/server_api.md#batch) requests. See [Grouped publications](./server_api_enhancements.md#grouped-publications) for what it changes for applications, and the options.
 
 Depending on the load profile, this may give:
 
@@ -110,9 +110,9 @@ Measured against Centrifugo OSS on the same machine, with Redis, 256-byte payloa
 | `batch` of 100 `publish` commands with history, 10,000/sec | 0.26 → 0.09 cores (**2.9x less**) | 2.6 → 2.1 ms |
 | `batch` of 100 `publish` commands, 5,000/sec, 3 ms round trip to Redis | 0.16 → 0.06 cores (**2.7x less**) | 5.2 → 4.9 ms |
 
-Batches in Centrifugo OSS here run with `"parallel": true`, its fastest mode. Without it, Centrifugo OSS publishes one command after another and waits for a Redis round trip for each: a batch of 100 took 13 ms with Redis on the same machine and 365 ms with a 3 ms round trip. Centrifugo PRO sends the publications of a batch to Redis in one call, with or without `parallel`.
+Batches in Centrifugo OSS here run with `"parallel": true`, its fastest mode. Without it, Centrifugo OSS publishes one command after another and waits for a Redis round trip for each: a batch of 100 took 13 ms with Redis on the same machine and 365 ms with a 3 ms round trip. Centrifugo PRO does not need `parallel` for this.
 
-The effect is larger when a call carries many publications, and for single publications it grows with load. It also depends on the broker setup – for example, with Redis Cluster without sharded PUB/SUB the gain is smaller, since publications to different channels can not share one Redis call. Under load, a single publication may wait a little for others, which adds up to 250 microseconds to its latency; the latency of a broadcast with history may also increase slightly, since one broker call carrying many channels takes Redis longer than a single publish.
+The effect is larger for requests with many publications, and for single publications it grows with load. With Redis Cluster without sharded PUB/SUB the gain is smaller. Under load, the latency of a single publication may grow by up to 250 microseconds, and the latency of a broadcast with history may also increase slightly.
 
 ## Cheaper presence
 
