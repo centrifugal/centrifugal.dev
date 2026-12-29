@@ -111,7 +111,7 @@ http_api:
 
 ## OS environment variables
 
-Environment variables override configuration file options.
+Environment variables override configuration file options. The exception is an option which [refers to an environment variable](#environment-variables-in-option-values) in the file: setting it in both places is an error.
 
 Almost all Centrifugo options can be set over env in the format `CENTRIFUGO_<OPTION_NAME>`. Setting options over environment variables is mostly straightforward – you just prefix the option used in configuration file with `CENTRIFUGO_`, make it uppercase and replace nested levels with `_`.
 
@@ -277,6 +277,42 @@ Centrifugo supports extrapolating custom env variables in `StringKeyValues` valu
 }
 ```
 
+### Environment variables in option values
+
+Since v6.11.0 the value of any string option in the configuration file may refer to an environment variable whose name starts with `CENTRIFUGO_VAR_`. This keeps secrets out of the file, while the file still shows where a value comes from:
+
+```json title="config.json"
+{
+  "client": {
+    "token": {
+      "hmac_secret_key": "${CENTRIFUGO_VAR_TOKEN_SECRET}"
+    }
+  },
+  "proxies": [
+    {
+      "name": "backend",
+      "endpoint": "https://${CENTRIFUGO_VAR_BACKEND_HOST}/centrifugo/connect"
+    }
+  ]
+}
+```
+
+It works in JSON, YAML and TOML files, including lists of strings and arrays of objects.
+
+* Centrifugo does not start if the variable is not set or is empty. In `MapStringString` and `StringKeyValues` values an empty variable is allowed.
+* The value is put into the option as is. If it becomes a part of a URL, like a password in a Redis address or in a PostgreSQL DSN, special characters in it must be percent-encoded in the variable: for example, `p@ss/word` must be set as `p%40ss%2Fword`.
+* Numbers, booleans and durations can't be set this way. Use the environment variable of the option itself, like `CENTRIFUGO_CLIENT_CHANNEL_LIMIT`.
+* Only `${CENTRIFUGO_VAR_XXX}` is supported: no other names and no default values.
+* The environment variable of the option itself, like `CENTRIFUGO_CLIENT_TOKEN_HMAC_SECRET_KEY`, can't be set at the same time: Centrifugo does not start. So when you see a reference in the file you can be sure the value is not overridden by another environment variable. This also applies to `MapStringString` and `StringKeyValues` options. Command-line flags still have the highest priority.
+* In the environment variable of an option references are replaced only for `MapStringString` and `StringKeyValues` types.
+* Centrifugo logs a warning at start, and `centrifugo checkconfig` prints it, if a value looks like a reference but is not replaced.
+
+:::caution
+
+Before v6.11.0 a string option with the text `${CENTRIFUGO_VAR_XXX}` was used as is, and a map with references could be overridden by the environment variable of the option. When upgrading, make sure that the variables the file refers to are set, and that the options which refer to them are not set with their own variables.
+
+:::
+
 ### Array of objects
 
 Setting array of objects is straightforward in the config file:
@@ -299,6 +335,12 @@ CENTRIFUGO_CHANNEL_NAMESPACES='[{"name": "ns1"}, {"name": "ns2"}]' ./centrifugo
 ```
 
 This applies to other options which are arrays of objects.
+
+Options of one object of an array which has names, like namespaces and proxies, can be set too. The object must be in the configuration, and its name becomes a part of the variable name, in upper case and with `_` in place of `-` and `.`:
+
+```console
+CENTRIFUGO_CHANNEL_NAMESPACES_NS1_PRESENCE=true ./centrifugo
+```
 
 ### TLS config object
 

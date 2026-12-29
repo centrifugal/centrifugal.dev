@@ -42,6 +42,8 @@ centrifugo checkconfig --config=config.json
 
 If any errors found during validation – program will exit with error message and exit code 1.
 
+Since v6.11.0 the command loads environment variables from the `.env` file in the current directory, like Centrifugo server does. The same applies to `gentoken`, `gensubtoken`, `checktoken` and `checksubtoken`.
+
 ## defaultconfig
 
 The `defaultconfig` generates the configuration file with all defaults for all available configuration options. See [docs](/docs/server/console_commands#defaultconfig)
@@ -66,6 +68,8 @@ Finally, it's possible to provide this command a base configuration file - so th
 centrifugo defaultconfig -c config.json --dry-run --base existing_config.json
 ```
 
+If the base file has [references to environment variables](./configuration.md#environment-variables-in-option-values), the output keeps the references and not their values. The variables must be set when running the command, because the base configuration is validated.
+
 ## defaultenv
 
 In addition to `defaultconfig` Centrifugo now has `defaultenv` command ([docs](/docs/server/console_commands#defaultenv)). The `defaultenv` prints all config options as environment vars with default values to STDOUT. Run:
@@ -79,6 +83,8 @@ It also supports the base config file to inherit values from:
 ```bash
 centrifugo defaultenv --base config.json
 ```
+
+[References to environment variables](./configuration.md#environment-variables-in-option-values) in the base file are kept in the output, like in `defaultconfig`. Outside of maps Centrifugo does not replace references in environment variables of options, so they must be replaced by what sets the variables, for example by a shell.
 
 When using `--base`, if you additionally provide `--base-non-zero-only` flag – the output will contain only environment variables for keys which were set to non zero values in the base config file. For example, let's say you have Centrifugo v6 JSON configuration file:
 
