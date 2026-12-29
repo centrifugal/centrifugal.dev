@@ -72,6 +72,8 @@ Centrifugo can export data to different ClickHouse instances, addresses of Click
 
 You also need to set a ClickHouse cluster name (`clickhouse_analytics.clickhouse_cluster`) and database name `clickhouse_analytics.clickhouse_database`.
 
+`clickhouse_analytics.clickhouse_database_in_replica_path` - boolean, default `false` (available since v6.11.0). Adds the database name to the replica path of tables, so several Centrifugo setups with different databases can use one ClickHouse cluster. Set it before the first start of a new setup and don't change it later: existing tables keep their path.
+
 `clickhouse_analytics.skip_schema_initialization` - boolean, default `false`. By default Centrifugo tries to initialize table schema on start (if not exists). This flag allows skipping initialization process.
 
 `clickhouse_analytics.skip_ping_on_start` - boolean, default `false`. By default Centrifugo connects to ClickHouse on start – pings the servers, initializes the schema and checks the required columns – and fails to start if any of it fails. With this option Centrifugo does not contact ClickHouse on start: schema setup runs in the background and is retried, logging an error on each failed attempt, and analytics starts working on its own once ClickHouse is reachable. Until then analytics events are dropped, as during any ClickHouse outage. Use it to keep ClickHouse optional for starting Centrifugo. Since Centrifugo PRO v6.10.5 – before, the option skipped only the ping, and schema setup on start could still stop the node.

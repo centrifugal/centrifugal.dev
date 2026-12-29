@@ -101,6 +101,28 @@ To enable in the specific channel namespace use boolean channel option `gap_repa
 
 It costs nothing until a gap happens. Repairs are counted by [`centrifugo_node_gap_repair_count`](../server/observability.md#centrifugo_node_gap_repair_count) and [`centrifugo_node_gap_repair_publications`](../server/observability.md#centrifugo_node_gap_repair_publications) metrics. Gap repair can be combined with [shared position sync](#shared-position-sync).
 
+## Spreading insufficient states
+
+When a node loses messages which gap repair can't restore, all subscribers which missed them resubscribe and recover at once. With the `insufficient_state_max_delay` channel option (available since v6.11.0) each subscriber waits a random time up to this value first, which spreads the load on Centrifugo and Redis:
+
+```json title="config.json"
+{
+  "channel": {
+    "namespaces": [
+      {
+        "name": "example",
+        "history_size": 100,
+        "history_ttl": "300s",
+        "force_recovery": true,
+        "insufficient_state_max_delay": "5s"
+      }
+    ]
+  }
+}
+```
+
+A waiting subscriber gets no publications of the channel, then recovers them in order from history, so keep `history_ttl` longer than the delay. Clients with server-side subscriptions are disconnected after the delay instead. By default there is no delay.
+
 ## Leverage Redis replicas
 
 Centrifugo users have Redis setups with replication configured. Replication is usually used in a Redis Sentinel based primary-replica setup, or in Redis Cluster where each cluster shard may consist of a primary and several replicas.

@@ -641,6 +641,10 @@ Available since Centrifugo v6.4.0.
 
 `gap_repair` (boolean, default `false`, Centrifugo PRO only) - fills gaps in channel offsets from history before subscribers see them, so subscribers don't resubscribe after a node missed PUB/SUB messages. See [more details](../pro/scalability.md#gap-repair) in Centrifugo PRO docs.
 
+### insufficient_state_max_delay
+
+`insufficient_state_max_delay` ([duration](./configuration.md#duration-type), default `0s`, Centrifugo PRO only) - spreads resubscribes of clients which lost messages over time. See [spreading insufficient states](../pro/scalability.md#spreading-insufficient-states).
+
 ### subscribe_cel
 
 `subscribe_cel` (string, default `""`, Centrifugo PRO only) – CEL expression for subscribe permission, see more details in [Channel CEL expressions](../pro/cel_expressions.md) of Centrifugo PRO.

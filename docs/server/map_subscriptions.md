@@ -334,7 +334,7 @@ Declares the subscription type for the namespace — one of the [supported types
 | `map.key_ttl` | [duration](./configuration.md#duration-type) | | Required for `"ephemeral"` and `"recoverable"` modes |
 | `map.stream_size` | integer | | Max stream entries (auto-derived for recoverable/persistent: 100) |
 | `map.stream_ttl` | [duration](./configuration.md#duration-type) | | Stream entry retention (auto-derived for recoverable/persistent: "1m") |
-| `map.meta_ttl` | [duration](./configuration.md#duration-type) | | Metadata retention (auto-derived) |
+| `map.meta_ttl` | [duration](./configuration.md#duration-type) | | Metadata retention (auto-derived, at least `"1h"` for recoverable) |
 | `map.meta_ttl_initial` | [duration](./configuration.md#duration-type) | | Metadata retention until the map's first publication, see [channel.history_meta_ttl_initial](./configuration.md#channelhistory_meta_ttl_initial) (inherited when not set). Not for `"ephemeral"` mode |
 
 #### Map publish permissions
@@ -609,9 +609,11 @@ curl -X POST http://localhost:8000/api/map_remove \
   -d '{"channel": "scoreboard:main", "key": "player1"}'
 ```
 
-Options: `idempotency_key` — duplicate detection key.
+Options:
+- `idempotency_key` — duplicate detection key
+- `version` / `version_epoch` — per-key version of the removal, for `recoverable` and `persistent` maps (since v6.11.0). A removal older than the key's version is suppressed, and so is a delayed publication which is not newer than the removal. Versions of removed keys are kept for an hour, or for `map.meta_ttl` if it is shorter
 
-Result fields are the same as for `map_publish`: `offset`, `epoch`, `suppressed`, `suppress_reason` (`idempotency` or `key_not_found`).
+Result fields are the same as for `map_publish`: `offset`, `epoch`, `suppressed`, `suppress_reason` (`idempotency`, `key_not_found` or `version`).
 
 ### map_read_state
 

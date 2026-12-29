@@ -873,6 +873,8 @@ Nats raw mode when on tells Centrifugo to consume core Nats topics and not expec
 
 When using Nats raw mode join/leave feature of Centrifugo can't be used.
 
+Channels which map to `<broker.nats.prefix>.control` or `<broker.nats.prefix>.node.*` are refused with a `bad request` error (since v6.11.0): Centrifugo nodes exchange control messages over these subjects.
+
 :::
 
 Since Centrifugo v6.10.0 messages consumed in raw mode are checked against the channel's [publication_data_format](./channels.md#publication_data_format): when it is `json` or `json_object`, a message which does not match is logged and not delivered. Channels without such a format are not affected.

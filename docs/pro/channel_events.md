@@ -16,7 +16,7 @@ This feature is **in the preview state now**. We still need some time before it 
 
 :::
 
-To enable the feature you must use the `redis` engine. Also, only channels with `presence` enabled may deliver channel state notifications. With Redis Cluster, or with several Redis shards, enabling the channel state proxy changes where the presence manager keeps presence in Redis – for all its channels, not only for namespaces with channel state events. Presence written before is not seen after the change: it fills again as clients update their presence, within about 25 seconds by default.
+To enable the feature you must use the `redis` engine. Also, only channels with `presence` enabled may deliver channel state notifications. With Redis Cluster, or with several Redis shards, enabling the channel state proxy changes where the presence manager keeps presence in Redis – for all its channels, not only for namespaces with channel state events. Presence written before is not seen after the change: it fills again as clients update their presence, within `client.presence_update_interval` (`27s` by default).
 
 :::caution
 

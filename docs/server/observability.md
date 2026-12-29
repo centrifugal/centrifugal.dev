@@ -281,6 +281,17 @@ Note, this metric is disabled by default. To enable it set `prometheus.recovered
 - **Description:** Measures the number of publications recovered by clients.
 - **Usage:** Use this metric to monitor the effectiveness of the recovery process.
 
+#### centrifugo_transport_publication_write_lag_seconds
+
+New in Centrifugo v6.11.0
+
+Disabled by default, as it is observed for every publication and connection. To enable it set `prometheus.publication_write_lag_histogram` option to `true`.
+
+- **Type:** Histogram
+- **Labels:** transport, channel_namespace
+- **Description:** Time from publishing a message to the end of writing it to a subscribed connection.
+- **Usage:** Shows delivery latency inside Centrifugo, including the broker and client queues. Clocks of nodes must be in sync.
+
 #### centrifugo_node_client_connection_limit
 
 - **Type:** Counter
