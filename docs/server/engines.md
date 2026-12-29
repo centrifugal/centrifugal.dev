@@ -194,6 +194,11 @@ What it costs:
 
 With the option, presence and presence stats calls don't write to Redis.
 
+When Redis or the network fails, clients may get extra join and leave messages:
+
+* If Redis loses presence data, for example after a restart without persistence, a join is sent again for every connected client, within `client.presence_update_interval`.
+* If a node can't reach Redis for longer than `presence_ttl`, other nodes send leaves for its clients. When it reaches Redis again, joins are sent for them.
+
 Turn it on for all nodes: a node without it deletes expired presence without a leave when it reads presence. When you turn it off together with `presence_hash_field_ttl` in use, presence calls may return clients of nodes which crashed shortly before for up to about an hour.
 
 The option is not supported in Redis Cluster: Centrifugo refuses to start with it. Centrifugo PRO supports it there with [sharded PUB/SUB partitions](../pro/scalability.md#redis-cluster-sharded-pubsub) or [channel state events](../pro/channel_events.md).
