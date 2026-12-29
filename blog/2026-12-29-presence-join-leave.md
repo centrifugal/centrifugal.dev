@@ -28,7 +28,7 @@ When a client subscribed, its node did two independent things: it added the clie
 
 Presence entries expire unless the client's connection confirms them: a connection refreshes its entries every `client.presence_update_interval`, and an entry not refreshed within `presence_ttl` is gone. When a node crashed, its clients stopped being refreshed and disappeared from presence about a minute later. No leave was published for them, because the node which would have published it was the one that crashed. A member list built from joins and leaves kept those clients forever.
 
-Expired entries were removed by whoever read presence next: the presence call and presence stats deleted them before answering. Every read was therefore a write, and could be served by a Redis replica only with `presence_hash_field_ttl`.
+Expired entries are removed when somebody reads presence: the presence call and presence stats delete them before answering. So by default such a read is also a write to Redis. This is still the default in v6.11.0, but the new option below changes it, and reading page by page never deletes anything.
 
 ## How it works now
 
