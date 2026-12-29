@@ -36,6 +36,8 @@ Presence and join/leave now sit behind one interface, the presence manager. Befo
 
 With Redis, one Lua script adds the client to presence and publishes the join, and another removes it and publishes the leave. Both happen or neither does. Delivery of join and leave to subscribers stays at most once, as before.
 
+Here is what happens when a client subscribes, before and now. Switch to the second tab to see what happens if the connection to Redis is lost at a bad moment:
+
 <PresenceJoinBeforeAfterDiagram />
 
 Round trips to Redis for presence and join/leave, for one client in one channel:
