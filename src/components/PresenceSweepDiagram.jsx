@@ -40,7 +40,7 @@ export default function PresenceSweepDiagram() {
       </defs>
 
       <text x="20" y="28" fontSize="13" fontWeight="bold" fill={C.text} fontFamily={font}>
-        A node crashes: another node's sweep publishes the leaves
+        With presence_leave_on_expire: another node publishes the leaves
       </text>
 
       {/* crashed node */}
