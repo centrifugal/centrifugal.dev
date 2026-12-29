@@ -1,9 +1,9 @@
+/* Animate transform only. Animating background-position repaints the
+   full-width gradients on every frame and drops the page to ~14 fps.
+   The shift is exactly one stripes tile, so the loop has no jump. */
 @keyframes rayAnimation {
-    from {
-        background-position: 50% 50%, 50% 50%;
-    }
     to {
-        background-position: 350% 50%, 350% 50%;
+        transform: translate3d(-66.6667%, 0, 0);
     }
 }
 
@@ -61,19 +61,33 @@
     display: none;
 }
 
-.ray::after {
-    content: '';
+.blend {
     position: absolute;
     inset: 0;
-    background-image: var(--stripes), var(--rainbow);
-    background-size: 200%, 100%;
+    overflow: hidden;
+    background-image: var(--rainbow);
     mix-blend-mode: difference;
-    animation: rayAnimation 90s linear infinite;
+}
+
+/* Three hero widths: a tile of two widths, plus one to stay covered
+   while the element moves left by a whole tile. */
+.stripes {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 300%;
+    height: 100%;
+    background-image: var(--stripes);
+    background-size: 66.6667% 100%;
+    background-position: -50% 50%;
+    will-change: transform;
+    animation: rayAnimation 60s linear infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .ray::after {
+    .stripes {
         animation: none;
+        will-change: auto;
     }
 }
 
@@ -82,13 +96,17 @@
     background-image: var(--stripesDark), var(--rainbowDark);
     background-size: 300%, 200%;
     background-position: 50% 50%, 50% 50%;
-    filter: opacity(50%) saturate(200%);
+    filter: saturate(200%);
     mask-image:
         radial-gradient(ellipse at 0% 0%, black 20%, transparent 45%),
         radial-gradient(ellipse at 100% 0%, black 20%, transparent 45%);
-    opacity: 0.5;
+    opacity: 0.25;
 }
 
-:global(html[data-theme="dark"]) .ray::after {
-    background-image: var(--stripesDark), var(--rainbowDark);
+:global(html[data-theme="dark"]) .blend {
+    background-image: var(--rainbowDark);
+}
+
+:global(html[data-theme="dark"]) .stripes {
+    background-image: var(--stripesDark);
 }
