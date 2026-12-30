@@ -933,6 +933,22 @@ const resp = await subscription.presenceStats();
 // resp contains a number of clients and a number of unique users.
 ```
 
+## Optimistic subscriptions
+
+Usually an SDK sends subscribe requests after the connection is established. Some SDKs send them together with the connect request instead, which saves one round trip, so the first messages arrive sooner. The SDK does this by itself, and your application code stays the same.
+
+## Command batching
+
+Several commands, such as subscribe requests, may be sent to a server in one message. This reduces the number of requests, which helps most with HTTP-based transports. In `centrifuge-js` you control it: commands are collected after `startBatching()` and sent together upon `stopBatching()`:
+
+```javascript
+centrifuge.startBatching();
+// Several calls, for example subscribe to many channels.
+centrifuge.stopBatching();
+```
+
+SDKs marked with `auto` in the [feature matrix](./client_sdk.md#sdk-feature-matrix) batch commands by themselves.
+
 ## SDK common best practices
 
 * Callbacks must be fast. Avoid blocking operations inside event handlers. Callbacks caused by protocol messages received from a server are called synchronously and the connection read loop is blocked while such callbacks are being executed. Consider doing heavy work asynchronously.

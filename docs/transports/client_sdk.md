@@ -62,34 +62,75 @@ There are some important notes about [JSON and Protobuf interoperability](../faq
 
 ## SDK feature matrix
 
+### Connection
+
 <div className="features">
 
 | Client feature | js | go | dart | swift | java | python | c# | rust |
 |---|---|---|---|---|---|---|---|---|
-| Automatic reconnect with backoff | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Ping-pong to detect a dead connection | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Connection and subscription tokens with refresh | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Custom headers of the WebSocket handshake | Node.js | ✅ | ✅ | ✅ | ✅ | ✅ |  | ✅ |
-| Emulated headers, sent inside the connect message | ✅ | na | ✅ | na | na | na | ✅ | ✅ |
-| RPC, publish, history and presence calls | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Batching of commands | ✅ |  |  |  |  |  | auto | auto |
-| Client-side subscriptions with automatic resubscribe | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Server-side subscriptions | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Optimistic subscriptions | ✅ |  |  |  |  |  | ✅ |  |
-| Recovery of missed publications | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [Loading the state of the app with `getState`](client_api.md#subscription-getstate) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| [Automatic reconnect with backoff](client_api.md#client-connection-states) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| [Ping-pong to detect a dead connection](client_api.md#connection-pingpong) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| [Connection token with refresh](client_api.md#client-connection-token) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| [Custom headers of the WebSocket handshake](client_api.md#client-common-options) | Node.js | ✅ | ✅ | ✅ | ✅ | ✅ |  | ✅ |
+| [Emulated headers, sent inside the connect message](../server/proxy.md#http-headers-emulation) | ✅ | na | ✅ | na | na | na | ✅ | ✅ |
+| [RPC, publish, history and presence calls](client_api.md#client-methods) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| [Batching of commands](client_api.md#command-batching) | ✅ |  |  |  |  |  | auto | auto |
+
+</div>
+
+### Subscriptions
+
+<div className="features">
+
+| Client feature | js | go | dart | swift | java | python | c# | rust |
+|---|---|---|---|---|---|---|---|---|
+| [Client-side subscriptions with automatic resubscribe](client_api.md#subscription-states) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| [Subscription token with refresh](client_api.md#subscription-token) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| [Server-side subscriptions](client_api.md#server-side-subscriptions) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| [Optimistic subscriptions](client_api.md#optimistic-subscriptions) | ✅ |  |  |  |  |  | ✅ |  |
 | [Delta compression](../server/delta_compression.md) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Publication tags filter](../server/publication_filtering.md) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | [Map subscriptions](../server/map_subscriptions.md) | ✅ |  |  |  |  |  |  |  |
 | [Shared poll subscriptions](../server/shared_poll.md) | ✅ |  |  |  |  |  |  |  |
-| [Channel compaction (Centrifugo PRO)](../pro/bandwidth_optimizations.md#channel-compaction) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| [Client publish debouncing (Centrifugo PRO)](../pro/bandwidth_optimizations.md#client-publish-debouncing) | ✅ |  |  |  |  |  |  |  |
-| JSON protocol format | ✅ | ✅ |  |  |  | ✅ |  | ✅ |
-| Protobuf protocol format | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| WebSocket transport | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| HTTP streaming transport | ✅ |  |  |  |  |  | ✅ | ✅ |
-| SSE transport | ✅ | na |  | na | na | na |  |  |
-| WebTransport (experimental) | ✅ |  |  |  |  |  |  |  |
-| Fallback between transports | ✅ |  |  |  |  |  | ✅ | ✅ |
+
+</div>
+
+### Recovery and state
+
+<div className="features">
+
+| Client feature | js | go | dart | swift | java | python | c# | rust |
+|---|---|---|---|---|---|---|---|---|
+| [Recovery of missed publications](../server/history_and_recovery.md) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| [Cache recovery mode](../server/cache_recovery.md) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |  |
+| [Start from a known position with `since`](client_api.md#subscription-common-options) | ✅ |  | ✅ | ✅ | ✅ |  | ✅ | ✅ |
+| [Loading the state of the app with `getState`](client_api.md#subscription-getstate) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+
+</div>
+
+### Transports and formats
+
+<div className="features">
+
+| Client feature | js | go | dart | swift | java | python | c# | rust |
+|---|---|---|---|---|---|---|---|---|
+| [WebSocket](websocket.md) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| [HTTP streaming](http_stream.md) | ✅ |  |  |  |  |  | ✅ | ✅ |
+| [SSE](sse.md) | ✅ | na |  | na | na | na |  |  |
+| [WebTransport (experimental)](webtransport.md) | ✅ |  |  |  |  |  |  |  |
+| [Fallback between transports](http_stream.md#how-to-use) | ✅ |  |  |  |  |  | ✅ | ✅ |
+| [JSON format](#protobuf-and-json-formats-in-sdks) | ✅ | ✅ |  |  |  | ✅ |  | ✅ |
+| [Protobuf format](#protobuf-and-json-formats-in-sdks) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+
+</div>
+
+### Centrifugo PRO
+
+<div className="features">
+
+| Client feature | js | go | dart | swift | java | python | c# | rust |
+|---|---|---|---|---|---|---|---|---|
+| [Channel compaction](../pro/bandwidth_optimizations.md#channel-compaction) | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| [Client publish debouncing](../pro/bandwidth_optimizations.md#client-publish-debouncing) | ✅ |  |  |  |  |  |  |  |
 
 </div>
