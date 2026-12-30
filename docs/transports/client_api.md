@@ -866,7 +866,7 @@ Client implementation can use codes < 2000 for client-side specific unsubscribe 
 
 Server may send custom disconnect codes to a client. Custom disconnect codes must be in range `[3000, 4999]`.
 
-Client automatically reconnects upon receiving a code in range 3000-3499, 4000-4499 (i.e. Client goes to `connecting` state). Other codes result in going to `disconnected` state.
+Client automatically reconnects upon receiving a code in range 3000-3499, 4000-4499 (i.e. Client goes to `connecting` state). Codes in range 3500-3999, 4500-4999 result in going to `disconnected` state.
 
 Client implementation can use codes < 3000 for client-side specific disconnect reasons. 
 
