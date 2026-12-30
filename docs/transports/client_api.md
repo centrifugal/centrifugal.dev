@@ -866,7 +866,7 @@ Client implementation can use codes < 2000 for client-side specific unsubscribe 
 
 Server may send custom disconnect codes to a client. Custom disconnect codes must be in range `[3000, 4999]`.
 
-Client automatically reconnects upon receiving a code in range 3000-3499, 4000-4499 (i.e. Client goes to `connecting` state). Other codes result in going to `disconnected` state.
+Client automatically reconnects upon receiving a code in range 3000-3499, 4000-4499 (i.e. Client goes to `connecting` state). Codes in range 3500-3999, 4500-4999 result in going to `disconnected` state.
 
 Client implementation can use codes < 3000 for client-side specific disconnect reasons. 
 
@@ -932,6 +932,22 @@ For presence stats (just a number of clients and unique users in a channel):
 const resp = await subscription.presenceStats();
 // resp contains a number of clients and a number of unique users.
 ```
+
+## Optimistic subscriptions
+
+Usually an SDK sends subscribe requests after the connection is established. Some SDKs send them together with the connect request instead, which saves one round trip, so the first messages arrive sooner. The SDK does this by itself, and your application code stays the same.
+
+## Command batching
+
+Several commands, such as subscribe requests, may be sent to a server in one message. This reduces the number of requests, which helps most with HTTP-based transports. In `centrifuge-js` you control it: commands are collected after `startBatching()` and sent together upon `stopBatching()`:
+
+```javascript
+centrifuge.startBatching();
+// Several calls, for example subscribe to many channels.
+centrifuge.stopBatching();
+```
+
+SDKs marked with `auto` in the [feature matrix](./client_sdk.md#sdk-feature-matrix) batch commands by themselves.
 
 ## SDK common best practices
 
