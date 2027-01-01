@@ -354,7 +354,7 @@ export function createWashingMachine(canvas, { light, still, onFail }) {
   let sprayDebt = 0;
   function spray(dt) {
     // Lifters that leave the water throw some of it up.
-    const rate = S.spin < 0.5 ? 16 + 130 * S.spin : 90 * (1.15 - S.spin);
+    const rate = S.spin < 0.5 ? 5 + 152 * S.spin : 90 * (1.15 - S.spin);
     sprayDebt += rate * dt;
     while (sprayDebt > 1) {
       sprayDebt -= 1;
@@ -378,7 +378,13 @@ export function createWashingMachine(canvas, { light, still, onFail }) {
   const ribs = Array.from({ length: 3 * BANDS }, () => ({ under: null, drip: 0, bow: 0 }));
   function lifters(dt) {
     // How fast the metal meets the pool. In a full spin both go together.
-    const hit = Math.min(1.8, 0.25 + Math.abs(S.w - S.flow));
+    const meet = Math.abs(S.w - S.flow);
+    const hit = Math.min(1.8, 0.25 + meet);
+    // Slow metal only pushes the water aside: a few low drops. Splashes need speed.
+    const force = smooth(0.65, 1.7, meet);
+    const some = (n) => Math.floor(n * (0.06 + 0.94 * force) + Math.random());
+    const high = 0.35 + 0.65 * force;
+    const big = 0.55 + 0.45 * force;
     for (let n = 0; n < ribs.length; n++) {
       const rib = ribs[n];
       const angle = S.drum + Math.floor(n / BANDS) * (TAU / 3);
@@ -406,24 +412,24 @@ export function createWashingMachine(canvas, { light, still, onFail }) {
         rib.under = true;
         if (hit > 0.35) {
           rib.bow = 0.55;
-          throwDrops(Math.round(5 + 6 * hit), 0.2 + 0.4 * hit, 0.2 + 0.3 * hit, 1.5 + 0.7 * hit, 0.3, 0.011);
+          throwDrops(some(5 + 6 * hit), (0.2 + 0.4 * hit) * high, (0.2 + 0.3 * hit) * high, (1.5 + 0.7 * hit) * high, 0.3 * high, 0.011 * big);
         }
       } else if (rib.under && h < 0.02) {
         rib.under = false;
         rib.drip = rnd(0.7, 1.3);
         if (hit > 0.35) {
-          throwDrops(Math.round(3 + 3 * hit), 0.5 + 0.5 * hit, 0.5 + 0.4 * hit, 0, 0.25, 0.009);
+          throwDrops(some(3 + 3 * hit), (0.5 + 0.5 * hit) * high, (0.5 + 0.4 * hit) * high, 0, 0.25 * high, 0.009 * big);
         }
       }
       // It ploughs on through the surface and keeps throwing up spray.
       if (rib.bow > 0) {
         rib.bow -= dt;
-        if (Math.random() < dt * 22 * rib.bow) throwDrops(2 + Math.round(3 * hit), 0.2 + 0.3 * hit, 0.2 + 0.3 * hit, 1.2 + 0.6 * hit, 0.3, 0.008);
+        if (Math.random() < dt * 22 * rib.bow) throwDrops(some(2 + 3 * hit), (0.2 + 0.3 * hit) * high, (0.2 + 0.3 * hit) * high, (1.2 + 0.6 * hit) * high, 0.3 * high, 0.008 * big);
       }
       // Water runs off the lifter for a while.
       if (rib.drip > 0 && S.spin < 0.6) {
         rib.drip -= dt;
-        if (Math.random() < dt * 16 * rib.drip) {
+        if (Math.random() < dt * (5 + 11 * force) * rib.drip) {
           const r = 0.82;
           const o = rnd(-0.06, 0.02);
           emitDrop(c * r - s * o, s * r + c * o, z + rnd(-0.12, 0.12),
@@ -437,9 +443,12 @@ export function createWashingMachine(canvas, { light, still, onFail }) {
   // Drops of the water that comes off the top of the drum.
   water.onFall = (a, z, r, w) => {
     if (z < 0.45) return;
+    // Slowly lifted water runs back in a sheet, only a little of it in drops.
+    const torn = smooth(0.8, 2.2, Math.abs(S.w));
+    if (Math.random() > 0.14 + 0.86 * torn) return;
     const d = r * rnd(0.86, 0.99);
     emitDrop(Math.cos(a) * d, Math.sin(a) * d, z,
-      -Math.sin(a) * w * 0.6 * r, Math.cos(a) * w * 0.6 * r * rnd(0.5, 1.1), rnd(-0.25, 0.2), 0.0025 + 0.008 * Math.random() ** 3);
+      -Math.sin(a) * w * 0.6 * r, Math.cos(a) * w * 0.6 * r * rnd(0.5, 1.1), rnd(-0.25, 0.2), 0.0025 + (0.005 + 0.003 * torn) * Math.random() ** 3);
   };
 
   /* ---------- simulation ---------- */
