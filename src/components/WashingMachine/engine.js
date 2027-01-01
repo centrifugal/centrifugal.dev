@@ -24,7 +24,8 @@ const SPIN_DOWN = 7;
 const AIR_BUBBLES = 74;
 const SUDS = 210;
 const DROPS = 460;
-const GLASS_DROPS = 34;
+const GLASS_DROPS = 190;
+const GLASS_Z = 0.35; // the door
 const MAX_SPRITES = AIR_BUBBLES + SUDS + DROPS + GLASS_DROPS;
 const STRIDE = 10;
 
@@ -129,7 +130,7 @@ export function createWashingMachine(canvas, { light, still, blood, onFail }) {
   const text = { x: 0.6, y: 0.4, w: 300, h: 160 }; // half size: view units, CSS pixels
   const cam = { x: 0, y: 0, tx: 0, ty: 0 };
   const S = {
-    time: 0, drum: 0.35, inner: 0.9, w: WASH_SPEED, wi: -1, spin: 0, flow: 0, frame: 0,
+    time: 0, drum: 0.35, inner: 0.9, w: WASH_SPEED, wi: -1, spin: 0, rush: 0, flow: 0, frame: 0,
     light: light && !blood ? 1 : 0, lightTo: light && !blood ? 1 : 0, fade: 0,
   };
   // Blood is thicker than water.
@@ -349,13 +350,16 @@ export function createWashingMachine(canvas, { light, still, blood, onFail }) {
   }
 
   const glass = Array.from({ length: GLASS_DROPS }, () => ({ life: 0 }));
-  function splashGlass(g) {
-    const hw = size.w / size.scale / 2;
-    const hh = size.h / size.scale / 2;
-    g.x = rnd(-hw, hw);
-    g.y = rnd(-hh, hh);
-    g.r = (0.004 + 0.013 * Math.random() ** 3);
-    g.life = rnd(6, 16);
+  // A drop that flew into the door stays on the glass where it was last seen.
+  function hitGlass(d) {
+    const g = glass.find((o) => o.life <= 0);
+    if (!g) return;
+    const k = DEPTH * PLATE;
+    g.x = ((d.x - cam.x) / d.z + cam.x / DEPTH) * k;
+    g.y = ((d.y - cam.y) / d.z + cam.y / DEPTH) * k;
+    if (Math.abs(g.x) > size.w / size.scale / 2 || Math.abs(g.y) > size.h / size.scale / 2) return;
+    g.r = clamp(d.r * k / d.z, 0.003, 0.018);
+    g.life = rnd(3, 8);
     g.age = 0;
     g.v = 0;
     g.seed = Math.random();
@@ -364,12 +368,42 @@ export function createWashingMachine(canvas, { light, still, blood, onFail }) {
   function startPop(b) {
     if (b.pop > 0) return;
     b.pop = 0.001;
-    const n = 7 + Math.round(b.r * 120);
+    const n = Math.round((7 + b.r * 120));
     for (let i = 0; i < n; i++) {
       const a = rnd(TAU);
       const v = rnd(0.25, 0.8);
       emitDrop(b.x + Math.cos(a) * b.r, b.y + Math.sin(a) * b.r, b.z,
         Math.cos(a) * v + b.vx, Math.sin(a) * v + b.vy + 0.2, rnd(-0.3, 0.3), rnd(0.002, 0.0048));
+    }
+    // At full speed a part of it flies at the door and lands around the place
+    // where the bubble was seen.
+    const m = Math.round((5 + b.r * 90) * S.rush);
+    for (let i = 0; i < m; i++) {
+      const a = rnd(TAU);
+      const d = 0.16 * Math.random() ** 0.7;
+      const time = rnd(0.16, 0.42);
+      const k = GLASS_Z / b.z;
+      emitDrop(b.x, b.y, b.z,
+        (b.x * k + Math.cos(a) * d - b.x) / time,
+        (b.y * k + Math.sin(a) * d - b.y) / time + 0.275 * GRAVITY * time,
+        (GLASS_Z - 0.01 - b.z) / time, 0.0016 + 0.0042 * Math.random() ** 2.5);
+    }
+  }
+
+  // At full speed bubbles burst one after another, in waves.
+  let burstDebt = 0;
+  function bursts(dt) {
+    const wave = 0.5 + 0.5 * Math.sin(S.time * 2.3) * Math.sin(S.time * 0.9 + 1);
+    burstDebt += S.rush * (5 + 14 * wave) * dt;
+    while (burstDebt > 1) {
+      burstDebt -= 1;
+      // The nearest of a few: it is the one that is seen best.
+      let best = null;
+      for (let i = 0; i < 3; i++) {
+        const b = bubbles[Math.floor(rnd(bubbles.length))];
+        if (b.pop === 0 && b.age > 0.9 && (!best || b.z < best.z)) best = b;
+      }
+      if (best) startPop(best);
     }
   }
 
@@ -487,7 +521,7 @@ export function createWashingMachine(canvas, { light, still, blood, onFail }) {
     S.frame = (S.frame + S.flow * dt) % TAU;
     water.settle(dt, S.frame);
     S.spin = smooth(0.8, 3.4, Math.abs(S.flow));
-    const turmoil = 4 * p * (1 - p);
+    S.rush = smooth(0.55, 0.95, p);
     S.light += (S.lightTo - S.light) * (1 - Math.exp(-dt * 5));
     S.fade = Math.min(1, S.fade + dt * 1.6);
     cam.x += (cam.tx - cam.x) * (1 - Math.exp(-dt * 3));
@@ -546,6 +580,7 @@ export function createWashingMachine(canvas, { light, still, blood, onFail }) {
       s.y = Math.sin(s.a) * r;
     }
 
+    bursts(dt);
     spray(dt);
     lifters(dt);
     for (const d of drops) {
@@ -555,15 +590,13 @@ export function createWashingMachine(canvas, { light, still, blood, onFail }) {
       d.x += d.vx * dt;
       d.y += d.vy * dt;
       d.z += d.vz * dt;
-      if (Math.hypot(d.x, d.y) > 0.99 || d.z < 0.35 || d.z > DEPTH
+      if (d.z < GLASS_Z) hitGlass(d);
+      if (Math.hypot(d.x, d.y) > 0.99 || d.z < GLASS_Z || d.z > DEPTH
         || (d.life < 1.4 && depthAt(d.x, d.y, d.z) > 0.01)) d.life = 0;
     }
 
     for (const g of glass) {
-      if (g.life <= 0) {
-        if (Math.random() < dt * (0.02 + 0.5 * turmoil)) splashGlass(g);
-        continue;
-      }
+      if (g.life <= 0) continue;
       g.age += dt;
       if (g.age > g.life) { g.life = 0; continue; }
       // Big drops stick, then run down.
@@ -956,6 +989,6 @@ export function createWashingMachine(canvas, { light, still, blood, onFail }) {
       if (lose) lose.loseContext();
     },
     // For measurements from the console and tests.
-    debug: { S, size, gl, step, draw, bubbles, drops, water, hand, get quality() { return quality; } },
+    debug: { S, size, gl, step, draw, bubbles, drops, glass, water, hand, get quality() { return quality; } },
   };
 }
