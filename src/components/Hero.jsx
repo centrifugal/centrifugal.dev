@@ -63,16 +63,22 @@ function ThemeButton({ classic, onClick }) {
 export default function Hero({ children }) {
   const isDarkTheme = useColorMode().colorMode === 'dark';
   const [wanted, toggle] = useClassicTheme();
-  // No WebGL2, or too slow: the previous animation.
-  const [failed, setFailed] = React.useState(false);
-  const onFail = React.useCallback(() => setFailed(true), []);
-  const classic = wanted || failed;
+  // No WebGL2, or too slow: a still picture of the classic version. It moves only
+  // for visitors who chose it.
+  const [failed, setFailed] = React.useState(null); // null, 'slow' or 'broken'
+  const onFail = React.useCallback((reason) => setFailed(reason || 'broken'), []);
+  const classic = wanted || Boolean(failed);
+  const onSwitch = () => {
+    // It was too slow, but the visitor may want to try again.
+    if (failed) setFailed(null);
+    if (!failed || wanted) toggle();
+  };
   return (
     <header id="hero" className={clsx("hero hero--primary", styles.heroBanner, !classic && styles.heroMachine)}>
       {classic ? (
         <>
-          <Ray />
-          <Logo isDarkTheme={isDarkTheme} />
+          <Ray still={!wanted} />
+          <Logo isDarkTheme={isDarkTheme} still={!wanted} />
         </>
       ) : (
         <React.Suspense fallback={null}>
@@ -82,7 +88,7 @@ export default function Hero({ children }) {
       <div className="container" style={{ zIndex: 1, pointerEvents: "none" }}>
         {children}
       </div>
-      {!failed && <ThemeButton classic={classic} onClick={toggle} />}
+      {failed !== 'broken' && <ThemeButton classic={classic} onClick={onSwitch} />}
     </header>
   );
 }

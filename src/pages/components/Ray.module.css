@@ -84,6 +84,11 @@
     animation: rayAnimation 60s linear infinite;
 }
 
+.still {
+    animation: none;
+    will-change: auto;
+}
+
 @media (prefers-reduced-motion: reduce) {
     .stripes {
         animation: none;

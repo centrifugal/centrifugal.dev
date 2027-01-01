@@ -80,6 +80,10 @@ export function createWashingMachine(canvas, { light, still, onFail }) {
     alpha: true, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance',
   });
   if (!gl) return null;
+  // WebGL without a GPU, drawn by the processor: about 1 frame a second.
+  const info = gl.getExtension('WEBGL_debug_renderer_info');
+  const renderer = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+  if (/swiftshader|llvmpipe|softpipe|software|basic render/i.test(renderer)) return null;
 
   let programs;
   let noise;
@@ -737,44 +741,114 @@ export function createWashingMachine(canvas, { light, still, onFail }) {
 
   /* ---------- loop ---------- */
 
-  // Lower the scene resolution when frames are late. It does not go back up
-  // step by step: the picture would jump between two sizes forever.
+  // Lower the scene resolution when frames are late. It goes back up only a
+  // few times: the picture would jump between two sizes forever.
   let slow = 0;
   let seen = 0;
   let mean = 16;
   let meanAtStart = 0;
   let adapting = true;
   let crawl = 0;
+  let crawlTime = 0;
+  let stuck = 0; // since when
+  let watched = 0; // ms, together with seen
+  let calm = 0;
+  let retries = 2;
+
+  // How long a frame really takes, processor and GPU together. Browsers also
+  // limit the frame rate on their own, for example on a low battery: frames are
+  // late then, but there is no reason to make the picture worse.
+  let work = [];
+  let probe = null;
+  function measureWork(from) {
+    if (probe) return;
+    probe = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    if (!probe) return;
+    gl.flush();
+    const check = () => {
+      if (dead || !probe) return;
+      if (!ready) { probe = null; return; }
+      if (gl.getSyncParameter(probe, gl.SYNC_STATUS) !== gl.SIGNALED) {
+        setTimeout(check, 1);
+        return;
+      }
+      gl.deleteSync(probe);
+      probe = null;
+      work.push(performance.now() - from);
+      if (work.length > 15) work.shift();
+    };
+    setTimeout(check, 1);
+  }
+
   function adapt(ms) {
     // Several frames a second: there is no GPU, a lower resolution will not help.
-    crawl = ms > 200 ? crawl + 1 : 0;
-    if (crawl >= 8) {
-      adapting = false;
-      onFail();
-      return;
+    // An average over some seconds, and one long pause does not count as many.
+    crawl += 1;
+    crawlTime += Math.min(ms, 1500);
+    if (crawlTime > 4000) {
+      if (crawlTime / crawl > 200) {
+        adapting = false;
+        onFail('slow');
+        return;
+      }
+      crawl = 0;
+      crawlTime = 0;
     }
     if (!adapting || ms > 1000) return;
     seen += 1;
-    if (seen < 20) return; // first frames after a change are not typical
+    watched += ms;
+    if (seen < 20 && watched < 1200) return; // first frames after a change are not typical
     mean += (ms - mean) * 0.06;
     slow += ((ms > 18.8 ? 1 : 0) - slow) * 0.06;
-    if (slow < 0.45 || seen < 50) return;
+    // The computer may have been busy with something else: after a while without
+    // late frames try the full resolution again, but not forever.
+    calm = slow < 0.05 && quality > 0 ? calm + ms : 0;
+    if (calm > 15000 && retries > 0) {
+      retries -= 1;
+      calm = 0;
+      seen = 0;
+      watched = 0;
+      meanAtStart = 0;
+      quality = 0;
+      resize();
+      return;
+    }
+    if (slow < 0.45 || (seen < 50 && watched < 2500)) return;
+    const typical = work.length > 5 ? [...work].sort((a, b) => a - b)[work.length >> 1] : 0;
+    if (slow > 0.8 && typical > 0 && typical < 23) {
+      // Every frame is late and still there was time left (the measure itself
+      // adds some ms): the browser holds the frames back. Look again later.
+      seen = 0;
+      watched = 0;
+      slow = 0;
+      return;
+    }
+    work = [];
     meanAtStart = meanAtStart || mean;
     if (quality < QUALITY.length - 1) {
-      quality += 1;
-    } else {
-      adapting = false;
-      if (mean > 40) {
-        // Too slow even at the lowest resolution (no GPU): classic animation.
-        onFail();
+      // Very slow: do not go through all the steps.
+      quality = Math.min(QUALITY.length - 1, quality + (typical > 70 ? 3 : typical > 40 ? 2 : 1));
+    } else if (mean > 40) {
+      // Too slow even at the lowest resolution. Other programs can cause that
+      // for a moment, so the still picture comes only if it lasts.
+      stuck = stuck || performance.now();
+      if (performance.now() - stuck > 5000) {
+        adapting = false;
+        onFail('slow');
         return;
       }
-      // Fewer pixels did not help, so the browser limits the frame rate
-      // (low power mode). Full quality costs nothing then.
-      if (mean > meanAtStart * 0.9) quality = 0;
+    } else {
+      stuck = 0;
+      if (typical > 0 && typical < 30 && mean > meanAtStart * 0.9) {
+        // Fewer pixels did not help and there is time left: the browser limits
+        // the frame rate. Full quality costs nothing then.
+        adapting = false;
+        quality = 0;
+      }
     }
     slow = 0;
     seen = 0;
+    watched = 0;
     resize();
   }
 
@@ -783,9 +857,11 @@ export function createWashingMachine(canvas, { light, still, onFail }) {
     if (dead || !ready) return;
     const ms = last ? now - last : 16;
     last = now;
+    const from = performance.now();
     step(Math.min(0.05, ms / 1000));
     adapt(ms);
     draw();
+    if (adapting && slow > 0.1) measureWork(from);
     schedule();
   }
   function schedule() {
@@ -793,7 +869,10 @@ export function createWashingMachine(canvas, { light, still, onFail }) {
   }
   function wake() {
     last = 0;
+    crawl = 0;
+    crawlTime = 0;
     seen = 0;
+    watched = 0;
     schedule();
   }
   function drawStill() {
@@ -890,6 +969,6 @@ export function createWashingMachine(canvas, { light, still, onFail }) {
       if (lose) lose.loseContext();
     },
     // For measurements from the console and tests.
-    debug: { S, size, gl, step, draw, bubbles, drops, glass, water, get quality() { return quality; } },
+    debug: { get work() { return work; }, S, size, gl, step, draw, bubbles, suds, drops, glass, water, get quality() { return quality; } },
   };
 }
