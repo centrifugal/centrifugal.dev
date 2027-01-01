@@ -11,6 +11,8 @@
     position: relative;
     overflow: hidden;
     isolation: isolate;
+    /* Room for the drum. The same for the classic animation: no jump on a switch. */
+    min-height: clamp(460px, 66vh, 680px);
     background-color: var(--palette-background-alt);
     color: var(--ifm-font-color-base);
 }
@@ -620,13 +622,9 @@ html[data-theme="dark"] .useCases::after {
 
 /* ============================================================
    Hero with the WebGL washing machine drum (the default).
-   Taller, so that the drum has room, and with a soft shadow
-   that keeps the text clear of the moving picture.
+   With a soft shadow that keeps the text clear of the moving
+   picture.
    ============================================================ */
-.heroMachine {
-    min-height: clamp(460px, 66vh, 680px);
-}
-
 html[data-theme="dark"] .heroMachine {
     background-color: #07090c;
     background-image: none;
@@ -658,11 +656,6 @@ html[data-theme="dark"] .heroMachine .subTitle {
 
 html[data-theme="light"] .heroMachine .subTitle {
     filter: drop-shadow(0 0 7px rgba(255, 255, 255, 0.95));
-}
-
-/* The cat belongs to the classic animation. */
-.heroMachine .mainTitle svg {
-    display: none;
 }
 
 /* Switches between the washing machine and the classic animation. */
