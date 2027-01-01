@@ -674,7 +674,7 @@ void main() {
     r = aPos.w * FOCAL / aPos.z;
   }
   float pop = aInfo.z;
-  r *= 1.0 + 0.18 * pop;
+  r *= 1.0 + 0.08 * pop;
   float l = length(aVel);
   vec2 ax = l > 1e-4 ? aVel / l : vec2(1, 0);
   float st = 1.0 + min(l, 3.0);
@@ -748,12 +748,11 @@ void main() {
     c -= uLight * fr * vec3(0.16, 0.12, 0.08);
     float pop = vInfo.z;
     if (pop > 0.0) {
-      // The film opens from one point and runs away to the rim.
-      float n = texture(uNoise, v * 0.35 + seed).r;
-      float open = length(v - vec2(cos(seed * 40.0), sin(seed * 40.0)) * 0.7) + (n - 0.5) * 0.9;
-      float keep = smoothstep(pop * 2.1 - 0.12, pop * 2.1, open) * (1.0 - pop * pop);
-      float lip = smoothstep(0.09, 0.0, abs(open - pop * 2.1));
-      c = c * keep + vec3(0.8) * lip * 0.45 * (1.0 - pop) * disc;
+      // The film tears everywhere at once, the rim goes last.
+      float n = texture(uNoise, v * 0.55 + seed).r + 0.30 * smoothstep(0.6, 1.0, r);
+      float gone = mix(0.36, 0.95, pop);
+      float keep = smoothstep(gone - 0.05, gone + 0.05, n);
+      c *= keep;
       a *= keep;
     }
   } else {
@@ -764,6 +763,14 @@ void main() {
     c += vec3(0.9, 0.97, 1.0) * smoothstep(0.34, 0.10, length(v - vec2(-0.34, 0.42))) * 0.75;
     c += vec3(0.5, 0.6, 0.7) * smoothstep(0.5, 0.95, dot(v, vec2(0.5, -0.8))) * 0.30;
     a = 1.0;
+    if (vInfo.x < 1.5 && seed > 0.5) {
+      // Mist of a burst bubble: too small to see through, it only catches light.
+      float soft = (1.0 - r * r) * 0.75;
+      // Haze: thicker in some places, thin in the middle where the bubble was.
+      if (seed > 1.5) soft *= (1.0 - r * r) * smoothstep(0.25, 0.75, texture(uNoise, v * 0.22 + seed * 7.0).r) * (0.5 + 1.1 * r) * 1.6;
+      c = mix(vec3(0.80, 0.90, 1.0), vec3(0.50, 0.62, 0.70), uLight) * soft;
+      a = soft;
+    }
   }
   float f = disc * vInfo.w * uFade * (1.0 - calm * mix(0.62, 0.55, uLight));
   o = vec4(max(c, 0.0) * f, clamp(a, 0.0, 1.0) * f);

@@ -22,7 +22,11 @@ const SPIN_DOWN = 7;
 
 const AIR_BUBBLES = 74;
 const SUDS = 210;
-const DROPS = 460;
+const DROPS = 900;
+const SPLASH_DROPS = 400; // of them from the water, the rest is for bursts
+const MAX_BUBBLE = 0.055;
+const HAZE_TIME = 0.45;
+const POP_TIME = 0.06; // a soap film is gone in a moment
 const GLASS_DROPS = 190;
 const GLASS_Z = 0.35; // the door
 const MAX_SPRITES = AIR_BUBBLES + SUDS + DROPS + GLASS_DROPS;
@@ -251,9 +255,12 @@ export function createWashingMachine(canvas, { light, still, onFail }) {
     return best >= 0;
   }
 
+  // Bubbles keep away from the camera, large ones more: close up they only look
+  // huge. MAX_BUBBLE is the largest radius on screen, in view units.
+  const nearest = (b) => Math.max(0.85, (b.r * FOCAL) / MAX_BUBBLE);
   function spawnBubble(b, anywhere) {
-    b.z = rnd(0.55, DEPTH - 0.25);
     b.r = 0.014 + 0.062 * Math.random() ** 2.4;
+    b.z = rnd(nearest(b), DEPTH - 0.25);
     if (anywhere) {
       for (let i = 0; i < 12; i++) {
         const a = rnd(TAU);
@@ -264,7 +271,7 @@ export function createWashingMachine(canvas, { light, still, onFail }) {
       }
     } else {
       wetPoint(tmp);
-      b.z = Math.max(0.55, Math.min(tmp.z, DEPTH - 0.25));
+      b.z = Math.max(nearest(b), Math.min(tmp.z, DEPTH - 0.25));
       b.x = Math.cos(tmp.a) * (tmp.level - 0.03);
       b.y = Math.sin(tmp.a) * (tmp.level - 0.03);
     }
@@ -287,10 +294,18 @@ export function createWashingMachine(canvas, { light, still, onFail }) {
 
   const drops = Array.from({ length: DROPS }, () => ({ life: 0 }));
   let nextDrop = 0;
+  let splashed = 0;
   function emitDrop(x, y, z, vx, vy, vz, r) {
     const d = drops[nextDrop];
     nextDrop = (nextDrop + 1) % DROPS;
-    Object.assign(d, { x, y, z, vx, vy, vz, r, life: 1.6 });
+    return Object.assign(d, { x, y, z, vx, vy, vz, r, life: 1.6, drag: 0, haze: false, water: false });
+  }
+
+  // A drop torn off the water, if there are not too many in the air already.
+  function emitSplash(...args) {
+    if (splashed >= SPLASH_DROPS) return;
+    splashed += 1;
+    emitDrop(...args).water = true;
   }
 
   const glass = Array.from({ length: GLASS_DROPS }, () => ({ life: 0 }));
@@ -312,13 +327,22 @@ export function createWashingMachine(canvas, { light, still, onFail }) {
   function startPop(b) {
     if (b.pop > 0) return;
     b.pop = 0.001;
-    const n = Math.round((7 + b.r * 120));
+    // The film turns into a ring of mist all at once, and a few real drops.
+    const n = Math.round(40 + b.r * 1300);
+    const turn = rnd(TAU);
     for (let i = 0; i < n; i++) {
-      const a = rnd(TAU);
-      const v = rnd(0.25, 0.8);
-      emitDrop(b.x + Math.cos(a) * b.r, b.y + Math.sin(a) * b.r, b.z,
-        Math.cos(a) * v + b.vx, Math.sin(a) * v + b.vy + 0.2, rnd(-0.3, 0.3), rnd(0.002, 0.0048));
+      const a = turn + ((i + rnd(-0.4, 0.4)) * TAU) / n;
+      const mist = i % 12 > 0;
+      const v = mist ? 0.1 + 1.2 * Math.random() ** 1.3 : rnd(0.15, 0.5);
+      const at = b.r * (mist ? rnd(0.8, 1.04) : 1);
+      const d = emitDrop(b.x + Math.cos(a) * at, b.y + Math.sin(a) * at, b.z,
+        Math.cos(a) * v + b.vx, Math.sin(a) * v + b.vy + 0.1, rnd(-0.3, 0.3),
+        mist ? 0.0009 + 0.0014 * Math.random() ** 2 : rnd(0.002, 0.004));
+      // Mist is so light that the air stops it at once.
+      if (mist) Object.assign(d, { life: rnd(0.25, 0.9), drag: 7 });
     }
+    // And a faint haze between the points.
+    Object.assign(emitDrop(b.x, b.y, b.z, b.vx, b.vy, 0, b.r), { life: HAZE_TIME, drag: 2, haze: true });
     // At full speed a part of it flies at the door and lands around the place
     // where the bubble was seen.
     const m = Math.round((5 + b.r * 90) * S.rush);
@@ -366,7 +390,7 @@ export function createWashingMachine(canvas, { light, still, onFail }) {
       if (wet > -0.06 && wet < 0.16) {
         const w = Math.min(S.w, 2.4);
         const k = rnd(0.5, 1.25);
-        emitDrop(x * rnd(0.86, 1), y * rnd(0.86, 1), z,
+        emitSplash(x * rnd(0.86, 1), y * rnd(0.86, 1), z,
           -Math.sin(l) * w * k - Math.cos(l) * rnd(0.5), Math.cos(l) * w * k + rnd(0.2, 1.1),
           rnd(-0.35, 0.2), 0.003 + 0.008 * Math.random() ** 2);
       }
@@ -382,7 +406,7 @@ export function createWashingMachine(canvas, { light, still, onFail }) {
     const hit = Math.min(1.8, 0.25 + meet);
     // Slow metal only pushes the water aside: a few low drops. Splashes need speed.
     const force = smooth(0.65, 1.7, meet);
-    const some = (n) => Math.floor(n * (0.06 + 0.94 * force) + Math.random());
+    const some = (n) => Math.floor(n * (0.06 + 0.5 * force) + Math.random());
     const high = 0.35 + 0.65 * force;
     const big = 0.55 + 0.45 * force;
     for (let n = 0; n < ribs.length; n++) {
@@ -403,7 +427,7 @@ export function createWashingMachine(canvas, { light, still, onFail }) {
           const u = up * k;
           const r = Math.min(q.r, 0.83) - 0.01;
           const o = rnd(-0.05, 0.05);
-          emitDrop(c * r - s * o, s * r + c * o, z + rnd(-0.12, 0.12),
+          emitSplash(c * r - s * o, s * r + c * o, z + rnd(-0.12, 0.12),
             -s * a - c * u, c * a - s * u + rise * k, lean + rnd(-0.2, 0.2), size * (1.25 - k) + 0.002);
         }
       };
@@ -432,7 +456,7 @@ export function createWashingMachine(canvas, { light, still, onFail }) {
         if (Math.random() < dt * (5 + 11 * force) * rib.drip) {
           const r = 0.82;
           const o = rnd(-0.06, 0.02);
-          emitDrop(c * r - s * o, s * r + c * o, z + rnd(-0.12, 0.12),
+          emitSplash(c * r - s * o, s * r + c * o, z + rnd(-0.12, 0.12),
             -s * S.w * 0.8 + rnd(-0.06, 0.06), c * S.w * 0.8 + rnd(-0.05, 0.1), rnd(-0.06, 0.06),
             0.003 + 0.006 * Math.random() ** 2);
         }
@@ -445,9 +469,9 @@ export function createWashingMachine(canvas, { light, still, onFail }) {
     if (z < 0.45) return;
     // Slowly lifted water runs back in a sheet, only a little of it in drops.
     const torn = smooth(0.8, 2.2, Math.abs(S.w));
-    if (Math.random() > 0.14 + 0.86 * torn) return;
+    if (Math.random() > 0.14 + 0.45 * torn) return;
     const d = r * rnd(0.86, 0.99);
-    emitDrop(Math.cos(a) * d, Math.sin(a) * d, z,
+    emitSplash(Math.cos(a) * d, Math.sin(a) * d, z,
       -Math.sin(a) * w * 0.6 * r, Math.cos(a) * w * 0.6 * r * rnd(0.5, 1.1), rnd(-0.25, 0.2), 0.0025 + (0.005 + 0.003 * torn) * Math.random() ** 3);
   };
 
@@ -468,7 +492,6 @@ export function createWashingMachine(canvas, { light, still, onFail }) {
     S.wi = -(1.0 + 1.9 * p);
     S.drum = (S.drum + S.w * dt) % TAU;
     S.inner = (S.inner + S.wi * dt) % TAU;
-    holdPointer(dt);
     water.step(dt, S.w, S.drum);
     S.flow += (water.mean - S.flow) * (1 - Math.exp(-dt * 6));
     S.frame = (S.frame + S.flow * dt) % TAU;
@@ -486,7 +509,7 @@ export function createWashingMachine(canvas, { light, still, onFail }) {
     for (const b of bubbles) {
       b.age += dt;
       if (b.pop > 0) {
-        b.pop += dt / 0.28;
+        b.pop += dt / POP_TIME;
         if (b.pop >= 1) spawnBubble(b, false);
         continue;
       }
@@ -500,8 +523,9 @@ export function createWashingMachine(canvas, { light, still, onFail }) {
       b.x += b.vx * dt;
       b.y += b.vy * dt;
       b.z += b.vz * dt;
-      if (b.z < 0.5 || b.z > DEPTH - 0.2) b.vz = -b.vz;
-      b.z = clamp(b.z, 0.5, DEPTH - 0.2);
+      const near = nearest(b);
+      if (b.z < near || b.z > DEPTH - 0.2) b.vz = -b.vz;
+      b.z = clamp(b.z, near, DEPTH - 0.2);
       const max = 0.80 - b.r;
       const e = Math.hypot(b.x, b.y);
       if (e > max) { b.x *= max / e; b.y *= max / e; }
@@ -536,10 +560,17 @@ export function createWashingMachine(canvas, { light, still, onFail }) {
     bursts(dt);
     spray(dt);
     lifters(dt);
+    splashed = 0;
     for (const d of drops) {
       if (d.life <= 0) continue;
+      if (d.water) splashed += 1;
       d.life -= dt;
       d.vy -= GRAVITY * 0.55 * dt;
+      if (d.drag) {
+        const k = Math.exp(-d.drag * dt);
+        d.vx *= k;
+        d.vy *= k;
+      }
       d.x += d.vx * dt;
       d.y += d.vy * dt;
       d.z += d.vz * dt;
@@ -579,17 +610,21 @@ export function createWashingMachine(canvas, { light, still, onFail }) {
     order.length = 0;
     for (const s of suds) {
       const grow = smooth(0, 0.5, s.age) * smooth(0, 0.5, s.life - s.age) * Math.max(0, s.wet);
-      push(s.x, s.y, s.z, s.r * grow * (1 - 0.25 * S.spin), 0, s.seed, 0, 0.85, 0, 0);
+      push(s.x, s.y, s.z, Math.min(s.r, (0.7 * MAX_BUBBLE * s.z) / FOCAL) * grow * (1 - 0.25 * S.spin), 0, s.seed, 0, 0.85, 0, 0);
     }
     for (const b of bubbles) {
-      const near = smooth(0.48, 0.72, b.z);
-      push(b.x, b.y, b.z, b.r * smooth(0, 0.9, b.age), 0, b.seed, b.pop, near, 0, 0);
+      push(b.x, b.y, b.z, b.r * smooth(0, 0.9, b.age), 0, b.seed, b.pop, 1, 0, 0);
     }
     for (const d of drops) {
       if (d.life <= 0) continue;
+      if (d.haze) {
+        const left = d.life / HAZE_TIME;
+        push(d.x, d.y, d.z, d.r * (2.3 - left), 1, 2 + d.r, 0, 0.30 * left * left, 0, 0);
+        continue;
+      }
       // Screen motion during one exposure, in drop radii.
-      const m = 0.011 / d.r;
-      push(d.x, d.y, d.z, d.r, 1, 0, 0, Math.min(1, d.life * 4) * 0.9,
+      const m = (d.drag ? 0.004 : 0.011) / d.r;
+      push(d.x, d.y, d.z, d.r, 1, d.drag ? 1 : 0, 0, Math.min(1, d.life * (d.drag ? 2.2 : 4)) * 0.9,
         (d.vx - (d.x * d.vz) / d.z) * m, (d.vy - (d.y * d.vz) / d.z) * m);
     }
     order.sort((a, b) => b[2] - a[2]);
@@ -783,57 +818,7 @@ export function createWashingMachine(canvas, { light, still, onFail }) {
   });
   ro.observe(canvas);
 
-  /* ---------- pointer: look around, splash, pull ---------- */
-
-  const hand = { x: 0, y: 0, down: 0, a: 0, z: 0, hit: false };
-
-  // Where the ray of a screen point meets the water (or the wall).
-  function aim(e) {
-    const r = canvas.getBoundingClientRect();
-    const px = size.scale / (size.w / r.width);
-    hand.x = (e.clientX - r.left - r.width / 2) / px;
-    hand.y = -(e.clientY - r.top - r.height / 2) / px;
-    const dx = hand.x / FOCAL - cam.x / DEPTH;
-    const dy = hand.y / FOCAL - cam.y / DEPTH;
-    let hit = false;
-    let z = Z0 + 0.1;
-    for (; z < DEPTH; z += 0.03) {
-      const x = cam.x + dx * z;
-      const y = cam.y + dy * z;
-      const d = Math.hypot(x, y);
-      if (d > 1) break;
-      const a = Math.atan2(y, x);
-      const q = water.at(a, z);
-      if (q.h > 0.015 && d >= q.r) {
-        hand.a = a;
-        hand.z = z;
-        hit = true;
-        break;
-      }
-    }
-    hand.hit = hit;
-    return hit;
-  }
-
-  // Called from step(): the pull while the pointer is held.
-  function holdPointer(dt) {
-    if (!hand.down) return;
-    hand.down += dt;
-    if (hand.hit && hand.down > 0.22) water.poke(hand.a, hand.z, 0.34, -7 * dt);
-  }
-
-  function splash() {
-    water.poke(hand.a, hand.z, 0.17, 2.6);
-    const q = water.at(hand.a, hand.z);
-    const c = Math.cos(hand.a);
-    const s = Math.sin(hand.a);
-    for (let i = 0; i < 26; i++) {
-      const up = rnd(0.7, 2.1);
-      const side = rnd(-0.9, 0.9);
-      emitDrop(c * (q.r - 0.02), s * (q.r - 0.02), hand.z, -c * up - s * side, -s * up + c * side,
-        rnd(-0.7, 0.7), 0.004 + 0.012 * Math.random() ** 2);
-    }
-  }
+  /* ---------- pointer: look around, pop bubbles ---------- */
 
   const onMove = (e) => {
     const r = canvas.getBoundingClientRect();
@@ -841,35 +826,19 @@ export function createWashingMachine(canvas, { light, still, onFail }) {
       cam.tx = clamp((e.clientX - r.left) / r.width - 0.5, -0.5, 0.5) * 0.20;
       cam.ty = -clamp((e.clientY - r.top) / r.height - 0.5, -0.5, 0.5) * 0.12;
     }
-    if (still) return;
-    // Moving alone leaves the water in peace, it only moves a pull that is on.
-    if (!hand.down) return;
-    if (e.target === canvas) aim(e); else hand.down = 0;
   };
   window.addEventListener('pointermove', onMove, { passive: true });
-  const onDown = (e) => {
-    if (still || e.button) return;
-    aim(e);
-    hand.down = 1e-3;
-  };
-  const onUp = () => { hand.down = 0; };
-  canvas.addEventListener('pointerdown', onDown);
-  window.addEventListener('pointerup', onUp);
-  window.addEventListener('pointercancel', onUp);
-
   const onClick = (e) => {
     if (still) return;
-    aim(e);
-    let popped = false;
+    const r = canvas.getBoundingClientRect();
+    const px = (size.scale * r.width) / size.w;
+    const x = (e.clientX - r.left - r.width / 2) / px;
+    const y = -(e.clientY - r.top - r.height / 2) / px;
     for (const b of bubbles) {
       const bx = ((b.x - cam.x) / b.z + cam.x / DEPTH) * FOCAL;
       const by = ((b.y - cam.y) / b.z + cam.y / DEPTH) * FOCAL;
-      if (Math.hypot(bx - hand.x, by - hand.y) < (b.r * FOCAL) / b.z + 0.012) {
-        startPop(b);
-        popped = true;
-      }
+      if (Math.hypot(bx - x, by - y) < (b.r * FOCAL) / b.z + 0.012) startPop(b);
     }
-    if (!popped && hand.hit) splash();
   };
   canvas.addEventListener('click', onClick);
 
@@ -914,9 +883,6 @@ export function createWashingMachine(canvas, { light, still, onFail }) {
       ro.disconnect();
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
-      window.removeEventListener('pointercancel', onUp);
-      canvas.removeEventListener('pointerdown', onDown);
       canvas.removeEventListener('click', onClick);
       canvas.removeEventListener('webglcontextlost', onLost);
       canvas.removeEventListener('webglcontextrestored', start);
@@ -924,6 +890,6 @@ export function createWashingMachine(canvas, { light, still, onFail }) {
       if (lose) lose.loseContext();
     },
     // For measurements from the console and tests.
-    debug: { S, size, gl, step, draw, bubbles, drops, glass, water, hand, get quality() { return quality; } },
+    debug: { S, size, gl, step, draw, bubbles, drops, glass, water, get quality() { return quality; } },
   };
 }

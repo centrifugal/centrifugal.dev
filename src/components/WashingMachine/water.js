@@ -421,27 +421,6 @@ export function createWater({ depth, gravity, fill, grip = 1.5, shake = [0.055, 
     return probe;
   };
 
-  // Push water away from a point (amount > 0) or pull it in (amount < 0).
-  self.poke = (angle, z, size, amount) => {
-    const r = Math.max(0.25, self.at(angle, z).r);
-    for (let j = 0; j < NZ; j++) {
-      const y = Z0 + (j + 0.5) * DZ - z;
-      if (Math.abs(y) > size * 2.5) continue;
-      for (let i = 0; i < NA; i++) {
-        let q = ((i + 0.5) * DA + self.drum - angle) % TAU;
-        if (q > Math.PI) q -= TAU; else if (q < -Math.PI) q += TAU;
-        const x = q * r;
-        const d2 = (x * x + y * y) / (size * size);
-        if (d2 > 6) continue;
-        const e = Math.exp(-d2);
-        const k = j * NA + i;
-        w[k] += (e * amount * x) / size / r;
-        v[k] += (e * amount * y) / size;
-        if (amount > 0.5) foam[k] += a[k] * e * 0.4;
-      }
-    }
-  };
-
   reset(0);
   self.reset = reset;
   self.raw = { a, w, v, rs };
