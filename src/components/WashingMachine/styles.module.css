@@ -1,0 +1,11 @@
+.canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+}
+
+/* The engine sets the size: one canvas pixel is a whole number of screen ones. */
+.dots {
+    display: block;
+    image-rendering: pixelated;
+}
