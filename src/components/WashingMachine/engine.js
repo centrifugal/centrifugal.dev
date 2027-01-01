@@ -282,6 +282,8 @@ export function createWashingMachine(canvas, { light, still, onFail }) {
     b.vx = 0;
     b.vy = anywhere ? 0 : 0.12;
     b.vz = rnd(-0.04, 0.04);
+    b.vzTo = b.vz;
+    b.push = 0;
     b.seed = Math.random();
     b.life = rnd(7, 30);
     b.age = anywhere ? 1 : 0;
@@ -510,6 +512,7 @@ export function createWashingMachine(canvas, { light, still, onFail }) {
     // Air is dragged by the drum, bubbles follow it.
     const swirl = 0.16 * S.w + 0.34 * S.w * S.spin;
     const follow = 1 - Math.exp(-dt * 1.8);
+    const ease = 1 - Math.exp(-dt * 7);
     for (const b of bubbles) {
       b.age += dt;
       if (b.pop > 0) {
@@ -518,29 +521,35 @@ export function createWashingMachine(canvas, { light, still, onFail }) {
         continue;
       }
       const d = Math.hypot(b.x, b.y) + 1e-4;
+      const nx = b.x / d;
+      const ny = b.y / d;
       // Lighter than what spins around them, they go to the axis in a spin.
       const pull = S.spin * (0.62 - d) * 0.5;
-      const tx = -b.y * swirl + (b.x / d) * pull + 0.05 * Math.sin(t * 0.9 + b.wob);
-      const ty = b.x * swirl + (b.y / d) * pull + 0.035 * (1 - S.spin) + 0.04 * Math.cos(t * 0.7 + b.wob * 2);
+      const tx = -b.y * swirl + nx * pull + 0.05 * Math.sin(t * 0.9 + b.wob);
+      const ty = b.x * swirl + ny * pull + 0.035 * (1 - S.spin) + 0.04 * Math.cos(t * 0.7 + b.wob * 2);
       b.vx += (tx - b.vx) * follow;
       b.vy += (ty - b.vy) * follow;
+      // The wall and the water push it away before it touches them. Only the
+      // speed changes, and not at once: a bubble that is moved looks like a jump.
+      const max = 0.80 - b.r;
+      const wet = depthAt(b.x, b.y, b.z) + b.r;
+      const press = 0.35 * smooth(max - 0.14, max, d) + 0.6 * smooth(-0.10, 0.08, wet);
+      b.push += (press - b.push) * ease;
+      const out = b.vx * nx + b.vy * ny;
+      const turn = (out + b.push) * Math.min(1, b.push * 3) * ease;
+      if (turn > 0) {
+        b.vx -= nx * turn;
+        b.vy -= ny * turn;
+      }
       b.x += b.vx * dt;
       b.y += b.vy * dt;
-      b.z += b.vz * dt;
       const near = nearest(b);
-      if (b.z < near || b.z > DEPTH - 0.2) b.vz = -b.vz;
-      b.z = clamp(b.z, near, DEPTH - 0.2);
-      const max = 0.80 - b.r;
-      const e = Math.hypot(b.x, b.y);
-      if (e > max) { b.x *= max / e; b.y *= max / e; }
-      // Water pushes it away, and breaks it if it comes too fast.
-      const wet = depthAt(b.x, b.y, b.z) + b.r;
-      if (wet > 0 && b.age > 0.6) {
-        const k = Math.min(wet, 0.9 * dt + 0.002) / Math.max(0.1, e);
-        b.x -= b.x * k;
-        b.y -= b.y * k;
-        if (wet > 0.15) startPop(b);
-      }
+      if (b.z < near + 0.05) b.vzTo = Math.abs(b.vzTo);
+      else if (b.z > DEPTH - 0.25) b.vzTo = -Math.abs(b.vzTo);
+      b.vz += (b.vzTo - b.vz) * follow;
+      b.z = clamp(b.z + b.vz * dt, near, DEPTH - 0.2);
+      // Too deep in the water or at the wall: it breaks.
+      if (b.age > 0.9 && (wet > 0.15 || d > max + 0.1)) startPop(b);
       if (b.age > b.life) startPop(b);
     }
 
@@ -551,14 +560,30 @@ export function createWashingMachine(canvas, { light, still, onFail }) {
         s.age = 0;
         s.life = rnd(3, 13);
         s.wet = 0;
+        s.d = 0;
       }
       const q = water.at(s.a, s.z);
-      s.a += q.w * dt;
-      s.z = clamp(s.z + q.v * dt, 0.4, DEPTH - 0.02);
+      const level = Math.min(q.r, 0.99) - s.r * s.lift;
+      if (!s.d) {
+        s.d = level;
+        s.w = q.w;
+        s.v = q.v;
+        s.dv = 0;
+      }
+      // It floats: goes after the water with a small delay, not with every ripple.
+      s.w += (q.w - s.w) * ease;
+      s.v += (q.v - s.v) * ease;
+      s.dv += ((level - s.d) * 90 - s.dv * 19) * dt;
+      s.d += s.dv * dt;
+      if (s.d > 0.99) {
+        s.d = 0.99;
+        s.dv = 0;
+      }
+      s.a += s.w * dt;
+      s.z = clamp(s.z + s.v * dt, 0.4, DEPTH - 0.02);
       s.wet = clamp(s.wet + (q.h > 0.02 ? dt * 5 : -dt * 5), -0.5, 1);
-      const r = Math.min(q.r, 0.99) - s.r * s.lift;
-      s.x = Math.cos(s.a) * r;
-      s.y = Math.sin(s.a) * r;
+      s.x = Math.cos(s.a) * s.d;
+      s.y = Math.sin(s.a) * s.d;
     }
 
     bursts(dt);
