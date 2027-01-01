@@ -89,7 +89,6 @@ uniform float uFrame;     // angle of the frame that goes with the water
 uniform float uTime;
 uniform float uChop;
 uniform float uSwell;
-uniform float uThick;     // 1 for blood: no film, a thick round edge
 uniform float uCalm;      // 1 in full spin: the edge is pulled smooth
 out vec4 o;
 const float TAU = 6.2831853;
@@ -138,10 +137,10 @@ vec2 height(vec2 uv) {
 
   // The film on the metal, torn into runs where it gets thin.
   float runs = texture(uNoise, vec2(p.z * 0.9, uv.x * 3.0)).r - 0.47;
-  float skin = metal + 0.010 + 0.035 * uThick - film.r * (1.0 + 0.5 * runs) + 0.012 * runs * smoothstep(0.05, 0.0, film.r);
+  float skin = metal + 0.010 - film.r * (1.0 + 0.5 * runs) + 0.012 * runs * smoothstep(0.05, 0.0, film.r);
 
   // Where the two meet, the water bends up the metal: a meniscus.
-  float k = mix(0.055, 0.075, uThick) * (1.0 + mix(0.9, 0.35, uThick) * edge) * (1.0 - 0.4 * uCalm);
+  float k = 0.055 * (1.0 + 0.9 * edge) * (1.0 - 0.4 * uCalm);
   float m = max(k - abs(top - skin), 0.0) / k;
   float r = min(top, skin) - 0.25 * m * m * k;
   return vec2(r, mix(film.g, pool.g, smoothstep(-0.03, 0.03, skin - top)));
@@ -169,7 +168,6 @@ uniform float uSpin;      // 0 wash, 1 full spin
 uniform float uFrame;     // angle of the frame that goes with the water
 uniform float uFlow;      // mean angular velocity of the water
 uniform float uLowest;    // smallest radius of the water surface
-uniform float uBlood;     // 1: ?theme=blood
 uniform sampler2D uSim;
 uniform sampler2D uSurface;
 uniform sampler2D uCurrent; // angular and axial velocity of the water
@@ -271,7 +269,7 @@ vec3 shadeWall(vec3 p, vec3 rd, float dist) {
   c *= 1.0 - 0.35 * smoothstep(0.0, 0.5, lf) * (1.0 - smoothstep(0.5, 1.0, lf));
 
   // Metal that was under water a moment ago is darker and shines.
-  float wet = texture(uSim, vec2(th / (2.0 * PI), (p.z - Z0) / ZL)).a * (1.0 - uBlood);
+  float wet = texture(uSim, vec2(th / (2.0 * PI), (p.z - Z0) / ZL)).a;
   float runs = smoothstep(0.35, 0.65, texture(uNoise, vec2(p.z * 1.7, th * 0.10)).r + 0.25 * (wet - 0.5));
   wet *= mix(0.45, 1.0, runs);
   c *= 1.0 - wet * mix(0.30, 0.16, uLight);
@@ -280,17 +278,6 @@ vec3 shadeWall(vec3 p, vec3 rd, float dist) {
   // Behind the holes: the dark gap between the drum and the tub.
   vec3 gap = mix(vec3(0.004, 0.006, 0.010), vec3(0.20, 0.24, 0.29), uLight);
   c = mix(c, gap, hole * mix(0.94, 0.72, uLight));
-
-  if (uBlood > 0.5) {
-    // Two inks: the drum has to be told by its holes and ribs alone, and red
-    // is only for the blood and the logo.
-    float up = max(0.0, dot(n, normalize(vec3(-0.35, 0.94, 0.0))));
-    float l = (0.050 + 0.20 * li + 0.10 * up * up) * mix(1.15, 0.55, depth);
-    l *= 1.0 - 0.75 * smoothstep(0.05, 0.5, lf) * (1.0 - smoothstep(0.5, 0.95, lf)) * step(dl, 0.0);
-    l += 0.13 * smoothstep(0.90, 1.0, lf) * (1.0 - far);
-    l = l * (1.0 - hole) * (1.0 - 0.7 * groove) + rim * (0.07 + 0.22 * li);
-    return vec3(l * mix(0.25, 1.0, smoothstep(0.0, 0.16, DEPTH - p.z)));
-  }
 
   // Glow of the red rotor on the metal around it.
   float g = exp(-(DEPTH - p.z) * 2.6);
@@ -489,7 +476,7 @@ vec3 water(vec3 ro, vec3 rd, float t, float tSolid) {
     vec2 sx = TEXX(uSlope, 0.55, d1).rg + 0.7 * TEXX(uSlope, 1.25, d2).rg;
     vec2 sy = TEXY(uSlope, 0.55, d1).rg + 0.7 * TEXY(uSlope, 1.25, d2).rg;
     rip += part * vec3(wt.x * sx.x, wt.y * sy.x, wt.x * sx.y + wt.y * sy.y);
-    if (uBlood < 0.5) nz += part * (TEX2(uNoise, 0.36, d1 * 0.25).r * 0.66 + TEX2(uNoise, 1.15, d2 * 0.2).r * 0.34);
+    nz += part * (TEX2(uNoise, 0.36, d1 * 0.25).r * 0.66 + TEX2(uNoise, 1.15, d2 * 0.2).r * 0.34);
   }
   P = P0;
   // An average of two patterns is flatter than each of them: give it back.
@@ -499,7 +486,7 @@ vec3 water(vec3 ro, vec3 rd, float t, float tSolid) {
   rip.xy = rip.xy * toW;                       // back to space
   rip -= n0 * dot(rip, n0);
   float calm = 1.0 / (1.0 + 0.16 * t * t);
-  vec3 n = normalize(n0 - rip * mix(0.052, 0.030, uBlood) * calm);
+  vec3 n = normalize(n0 - rip * 0.052 * calm);
 
   // Water gets thin towards its edge: there it is only a clear film.
   float skin = tSolid - t;
@@ -508,25 +495,6 @@ vec3 water(vec3 ro, vec3 rd, float t, float tSolid) {
   float cosI = max(0.02, -dot(rd, n));
   float fres = 0.02 + 0.98 * pow(1.0 - cosI, 5.0);
   vec3 rl = reflect(rd, n);
-
-  if (uBlood > 0.5) {
-    // Thick and opaque. Red carries the light, green and blue the gloss.
-    vec3 L1 = normalize(vec3(-0.45, 0.80, -0.30)), L2 = normalize(vec3(0.70, 0.55, -0.10));
-    float dif = 0.5 + 0.5 * dot(n, L1);
-    float side = 0.5 + 0.5 * dot(n, L2);
-    float lit = 0.07 + 0.60 * pow(dif, 4.5) + 0.20 * pow(side, 4.0);
-    lit *= mix(0.62, 1.05, smoothstep(DEPTH, 0.6, p.z));
-    lit += 0.45 * fres + 0.16 * exp(-(DEPTH - p.z) * 2.2);
-    // A bright window slides over the waves, it shows their shape.
-    float s1 = pow(max(0.0, dot(rl, normalize(vec3(-0.40, 0.72, 0.56)))), 260.0);
-    float s2 = pow(max(0.0, dot(rl, normalize(vec3(0.62, 0.62, 0.45)))), 320.0);
-    float s3 = pow(max(0.0, dot(rl, normalize(vec3(-0.75, 0.10, 0.60)))), 300.0);
-    float gloss = max(0.0, 1.25 * s1 + 0.9 * s2 + 0.7 * s3 - 0.12);
-    // Rounded, lighter edge where it clings to the metal.
-    float lip = (1.0 - smoothstep(0.02, 0.22, skin));
-    lit += lip * 0.38;
-    return vec3(lit + 1.7 * gloss, gloss * 0.95, gloss * 0.95);
-  }
 
   // Reflection.
   vec3 ps = p + n * 0.004;
@@ -622,23 +590,8 @@ void main() {
     }
   }
   vec3 c;
-  // Blood thinner than a dot would come and go: it ends where it is thick.
-  if (uBlood > 0.5 && ts - tw < 0.02) tw = 1e6;
   if (tw < ts) c = water(ro, rd, tw, ts);
   else c = shadeSolid(ro, rd, ts, plate, true, 0.0);
-
-  if (uBlood > 0.5) {
-    // Plain light values: POST_FS turns them into dots of two inks.
-    if (tw >= ts) {
-      float red = max(0.0, c.r - max(c.g, c.b) * 1.25);
-      float grey = dot(c, vec3(0.2, 0.5, 0.3));
-      float l = pow(max(grey, 0.0) * 2.6, 0.80) * 0.95;
-      red = pow(red, 0.8) * 2.4;
-      c = red > l * 0.8 ? vec3(min(red, 0.7) + l * 0.3, l * 0.3, l * 0.3) : vec3(min(l, 0.62)) + vec3(red * 0.6, 0.0, 0.0);
-    }
-    outColor = vec4(clamp(c, 0.0, 1.0), 1.0);
-    return;
-  }
   c = tone(c * mix(1.15, 0.96, uLight));
   outColor = vec4(pow(c, vec3(1.0 / 2.2)), 1.0);
 }`;
@@ -651,7 +604,6 @@ uniform float uScale;
 uniform float uLight;
 uniform vec2 uText;       // half size of the text block, view units
 uniform float uFade;
-uniform float uBlood;
 out vec4 o;
 // FXAA (compact form): the scene is one ray per pixel, this smooths its edges.
 vec3 smoothEdges(vec2 st) {
@@ -679,11 +631,10 @@ void main() {
   vec2 st = gl_FragCoord.xy / uRes;
   vec3 c = smoothEdges(st);
   vec3 b = textureLod(uScene, st, 4.0).rgb * 0.5 + textureLod(uScene, st, 5.5).rgb * 0.5;
-  if (uBlood < 0.5) c += max(b - 0.20, 0.0) * 0.45 * (1.0 - uLight);
+  c += max(b - 0.20, 0.0) * 0.45 * (1.0 - uLight);
   vec2 uv = (gl_FragCoord.xy - 0.5 * uRes) / uScale;
   float d = length(uv / uText);
-  float k = 1.0 - smoothstep(mix(0.60, 0.35, uBlood), mix(1.50, 1.45, uBlood), d);
-  if (uBlood > 0.5) { o = vec4(c * (1.0 - 0.34 * k), 1.0); return; }
+  float k = 1.0 - smoothstep(0.60, 1.50, d);
   // Dark theme: a dim machine, and a dark place for white text in the middle.
   c *= mix(0.80, 1.0, uLight);
   // White foam and steel are what makes the text hard to read. The red of the
@@ -754,7 +705,6 @@ uniform float uTime;
 uniform float uLight;
 uniform vec2 uText;
 uniform float uFade;
-uniform float uBlood;
 out vec4 o;
 void main() {
   float r = length(vUv);
@@ -766,25 +716,10 @@ void main() {
   vec2 frag = gl_FragCoord.xy;
   vec2 tuv = (frag - 0.5 * uRes) / uScale;
   // Same calm area as in the composite, so sprites do not fight the text.
-  float calm = 1.0 - smoothstep(mix(0.60, 0.35, uBlood), mix(1.50, 1.45, uBlood), length(tuv / uText));
+  float calm = 1.0 - smoothstep(0.60, 1.50, length(tuv / uText));
   float seed = vInfo.y;
   vec3 c; float a;
 
-  if (uBlood > 0.5) {
-    // A drop of blood: a glossy ball, lit like the liquid.
-    vec3 n = vec3(v, z);
-    float dif = 0.5 + 0.5 * dot(n, normalize(vec3(-0.45, 0.75, 0.45)));
-    float lit = 0.10 + 0.72 * pow(dif, 2.6) + 0.50 * pow(1.0 - z, 1.6);
-    vec2 w = (v - vec2(-0.34, 0.42)) * mat2(0.78, 0.62, -0.62, 0.78);
-    float win = smoothstep(0.42, 0.12, length(w * vec2(1.0, 1.9)));
-    float win2 = smoothstep(0.22, 0.05, length(v - vec2(0.44, -0.46))) * 0.35;
-    float gl = win + win2;
-    c = vec3(lit + gl, gl * 0.92, gl * 0.92);
-    float alpha = disc * vInfo.w * (vInfo.z > 0.0 ? step(vInfo.z, 0.12) : 1.0);
-    float k0 = 1.0 - 0.45 * calm;
-    o = vec4(clamp(c, 0.0, 1.0) * k0 * alpha, alpha);
-    return;
-  }
   if (vInfo.x < 0.5) {
     float edge = 1.0 - z;
     float fr = pow(edge, 2.6);
@@ -832,47 +767,4 @@ void main() {
   }
   float f = disc * vInfo.w * uFade * (1.0 - calm * mix(0.62, 0.55, uLight));
   o = vec4(max(c, 0.0) * f, clamp(a, 0.0, 1.0) * f);
-}`;
-
-// ?theme=blood, last pass: light values become dots. Two inks on black, red
-// and grey, and a smooth run from red to white in the highlights.
-export const POST_FS = `${HEAD}
-uniform sampler2D uImage;
-uniform sampler2D uDots;  // blue noise, no pattern to see
-uniform float uTime;
-uniform float uFade;
-out vec4 o;
-void main() {
-  ivec2 px = ivec2(gl_FragCoord.xy);
-  vec3 c = texelFetch(uImage, px, 0).rgb * uFade;
-  float n = texelFetch(uDots, px & 63, 0).r;
-  float n2 = texelFetch(uDots, (px + ivec2(29, 41)) & 63, 0).r;
-  float grey = min(c.g, c.b);
-  float red = c.r - grey;
-  const vec3 BG = vec3(0.043, 0.043, 0.045);
-  const vec3 DARK = vec3(0.36, 0.03, 0.075);
-  const vec3 INK = vec3(0.863, 0.125, 0.220);
-  const vec3 ASH = vec3(0.46, 0.44, 0.45);
-  const vec3 PINK = vec3(1.0, 0.56, 0.60);
-  const vec3 WHITE = vec3(1.0, 0.95, 0.93);
-  vec3 col = BG;
-  // Grey metal: sparse dots that never get as bright as the red.
-  bool liquid = c.r > 0.72 || red > 0.045;
-  if (!liquid && n2 < grey * 1.15 - 0.02) col = mix(ASH * 0.42, ASH, smoothstep(0.15, 0.7, grey));
-  if (red > 0.02) {
-    float body = red + grey;
-    if (n < body * 1.25) col = mix(DARK, INK, smoothstep(0.04, 0.42, body));
-  }
-  // Gloss on red, in a few steps.
-  float gl = liquid ? min(c.r, grey * 1.05) : 0.0;
-  float q = floor(gl * 6.0 + n * 0.9) / 6.0;
-  if (q > 0.0) col = q < 0.5 ? mix(INK, PINK, q * 2.0) : mix(PINK, WHITE, q * 2.0 - 1.0);
-  // Dust in the air.
-  vec2 cell = floor(gl_FragCoord.xy / 23.0);
-  float h = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
-  vec2 at = floor(vec2(fract(h * 91.7), fract(h * 517.3)) * 23.0);
-  vec2 drift = floor(vec2(sin(uTime * 0.21 + h * 40.0), cos(uTime * 0.17 + h * 70.0)) * 3.0);
-  if (h > 0.62 && red < 0.05 && ivec2(mod(gl_FragCoord.xy, 23.0)) == ivec2(clamp(at + drift, 0.0, 22.0)))
-    col += vec3(0.55, 0.52, 0.52) * (0.35 + 0.65 * fract(h * 13.0)) * uFade;
-  o = vec4(col, 1.0);
 }`;

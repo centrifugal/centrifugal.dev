@@ -6,40 +6,39 @@ import Logo from '../pages/components/logo';
 import Ray from '../pages/components/Ray';
 import styles from '../pages/styles.module.css';
 
-// Loaded only with ?theme=real or ?theme=blood, other visitors do not download it.
+// A separate chunk, so the WebGL code does not hold up the text of the page.
 const WashingMachine = React.lazy(() => import('./WashingMachine'));
 
-// 'real' or 'blood' from ?theme=, or null for the classic animation. Starts as
-// null to match the static HTML, and is set before the first paint after hydration.
+// ?theme=classic keeps the previous canvas animation. Starts as false to match the
+// static HTML, and is set before the first paint after hydration.
 const useBeforePaint = typeof window === 'undefined' ? React.useEffect : React.useLayoutEffect;
-function useHeroTheme() {
+function useClassicTheme() {
   const { search } = useLocation();
-  const [theme, setTheme] = React.useState(null);
+  const [classic, setClassic] = React.useState(false);
   useBeforePaint(() => {
-    const value = new URLSearchParams(search).get('theme');
-    setTheme(value === 'real' || value === 'blood' ? value : null);
+    setClassic(new URLSearchParams(search).get('theme') === 'classic');
   }, [search]);
-  return theme;
+  return classic;
 }
 
 export default function Hero({ children }) {
   const isDarkTheme = useColorMode().colorMode === 'dark';
-  const wanted = useHeroTheme();
-  // No WebGL2: stay with the classic animation.
+  const wanted = useClassicTheme();
+  // No WebGL2, or too slow: the previous animation.
   const [failed, setFailed] = React.useState(false);
   const onFail = React.useCallback(() => setFailed(true), []);
-  const theme = failed ? null : wanted;
+  const classic = wanted || failed;
   return (
-    <header id="hero" className={clsx("hero hero--primary", styles.heroBanner, theme && styles.heroReal, theme === 'blood' && styles.heroBlood)}>
-      {theme ? (
-        <React.Suspense fallback={null}>
-          <WashingMachine key={theme} blood={theme === 'blood'} isDarkTheme={isDarkTheme} onFail={onFail} />
-        </React.Suspense>
-      ) : (
+    <header id="hero" className={clsx("hero hero--primary", styles.heroBanner, !classic && styles.heroMachine)}>
+      {classic ? (
         <>
           <Ray />
           <Logo isDarkTheme={isDarkTheme} />
         </>
+      ) : (
+        <React.Suspense fallback={null}>
+          <WashingMachine isDarkTheme={isDarkTheme} onFail={onFail} />
+        </React.Suspense>
       )}
       <div className="container" style={{ zIndex: 1, pointerEvents: "none" }}>
         {children}

@@ -1,6 +1,5 @@
 import {
   DEPTH, PLATE, FULLSCREEN_VS, NOISE_FS, SLOPE_FS, SURFACE_FS, SCENE_FS, COMPOSITE_FS, SPRITE_VS, SPRITE_FS,
-  POST_FS,
 } from './shaders';
 import { createWater, NA, NZ, Z0 } from './water';
 
@@ -32,9 +31,6 @@ const STRIDE = 10;
 // Smooth copy of the water surface, see SURFACE_FS.
 const SURF_W = 640;
 const SURF_H = 120;
-
-// Size of a dot of ?theme=blood in CSS pixels.
-const DOT = 1.5;
 
 // Scene resolution steps, relative to the canvas.
 const QUALITY = [1, 0.82, 0.68, 0.56, 0.46, 0.38];
@@ -75,36 +71,7 @@ function finish(gl, { p, shaders }) {
   return { p, u };
 }
 
-// Blue noise: white noise without its low frequencies, flattened again a few
-// times. Good enough for dots, and takes a few milliseconds.
-function blueNoise(n) {
-  let v = Float32Array.from({ length: n * n }, () => Math.random());
-  const order = Uint16Array.from(v, (_, i) => i);
-  for (let pass = 0; pass < 7; pass++) {
-    const hp = new Float32Array(n * n);
-    for (let y = 0; y < n; y++) {
-      for (let x = 0; x < n; x++) {
-        let sum = 0;
-        let ws = 0;
-        for (let b = -2; b <= 2; b++) {
-          for (let a = -2; a <= 2; a++) {
-            const w = Math.exp(-(a * a + b * b) / 2.2);
-            sum += w * v[((y + b + n) % n) * n + ((x + a + n) % n)];
-            ws += w;
-          }
-        }
-        hp[y * n + x] = v[y * n + x] - sum / ws;
-      }
-    }
-    order.sort((a, b) => hp[a] - hp[b]);
-    const next = new Float32Array(n * n);
-    order.forEach((at, rank) => { next[at] = rank / (n * n); });
-    v = next;
-  }
-  return Uint8Array.from(v, (x) => Math.floor(x * 256));
-}
-
-export function createWashingMachine(canvas, { light, still, blood, onFail }) {
+export function createWashingMachine(canvas, { light, still, onFail }) {
   const gl = canvas.getContext('webgl2', {
     alpha: true, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance',
   });
@@ -117,8 +84,6 @@ export function createWashingMachine(canvas, { light, still, blood, onFail }) {
   let flowTex;
   let poolTex;
   let surfTex;
-  let dots;
-  let image;
   let scene;
   let fbo;
   let buffer;
@@ -131,11 +96,10 @@ export function createWashingMachine(canvas, { light, still, blood, onFail }) {
   const cam = { x: 0, y: 0, tx: 0, ty: 0 };
   const S = {
     time: 0, drum: 0.35, inner: 0.9, w: WASH_SPEED, wi: -1, spin: 0, rush: 0, flow: 0, frame: 0,
-    light: light && !blood ? 1 : 0, lightTo: light && !blood ? 1 : 0, fade: 0,
+    light: light ? 1 : 0, lightTo: light ? 1 : 0, fade: 0,
   };
-  // Blood is thicker than water.
   const water = createWater({
-    depth: DEPTH, gravity: GRAVITY, fill: FILL, grip: blood ? 3.6 : 3, thickness: blood ? 2.4 : 1,
+    depth: DEPTH, gravity: GRAVITY, fill: FILL, grip: 3,
   });
   water.reset(S.drum);
   let quality = 0;
@@ -155,7 +119,6 @@ export function createWashingMachine(canvas, { light, still, blood, onFail }) {
       compile(gl, FULLSCREEN_VS, COMPOSITE_FS), compile(gl, SPRITE_VS, SPRITE_FS),
       compile(gl, FULLSCREEN_VS, SLOPE_FS), compile(gl, FULLSCREEN_VS, SURFACE_FS),
     ];
-    if (blood) list.push(compile(gl, FULLSCREEN_VS, POST_FS));
     const ext = gl.getExtension('KHR_parallel_shader_compile');
     const done = () => {
       const [n, s, c, b, sl, su, po] = list.map((x) => finish(gl, x));
@@ -229,12 +192,6 @@ export function createWashingMachine(canvas, { light, still, blood, onFail }) {
     flowTex = texture(gl.RGBA16F, NA, NZ, 1, gl.LINEAR, gl.REPEAT, gl.CLAMP_TO_EDGE);
     poolTex = texture(gl.RGBA16F, NA, NZ, 1, gl.LINEAR, gl.REPEAT, gl.CLAMP_TO_EDGE);
     surfTex = texture(gl.RGBA16F, SURF_W, SURF_H, 1, gl.LINEAR, gl.REPEAT, gl.CLAMP_TO_EDGE);
-    if (blood) {
-      dots = texture(gl.R8, 64, 64, 1, gl.NEAREST, gl.REPEAT);
-      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 64, 64, gl.RED, gl.UNSIGNED_BYTE, blueNoise(64));
-      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
-    }
 
     vao = gl.createVertexArray();
     buffer = gl.createBuffer();
@@ -248,22 +205,13 @@ export function createWashingMachine(canvas, { light, still, blood, onFail }) {
     });
     gl.bindVertexArray(null);
     scene = null;
-    image = null;
     resize(true);
   }
 
   function resize(force) {
-    const real = window.devicePixelRatio || 1;
-    const box = canvas.parentElement;
-    // Blood: one canvas pixel is one dot, a whole number of screen pixels.
-    const dot = Math.max(1, Math.round(DOT * real));
-    const dpr = blood ? real / dot : Math.min(real, 2);
-    const w = Math.max(1, blood ? Math.ceil(box.clientWidth * dpr) : Math.round(canvas.clientWidth * dpr));
-    const h = Math.max(1, blood ? Math.ceil(box.clientHeight * dpr) : Math.round(canvas.clientHeight * dpr));
-    if (blood) {
-      canvas.style.width = `${w / dpr}px`;
-      canvas.style.height = `${h / dpr}px`;
-    }
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.max(1, Math.round(canvas.clientWidth * dpr));
+    const h = Math.max(1, Math.round(canvas.clientHeight * dpr));
     const q = QUALITY[quality] * Math.min(1, Math.sqrt(MAX_SCENE_PIXELS / (w * h)));
     const sw = Math.max(1, Math.round(w * q));
     const sh = Math.max(1, Math.round(h * q));
@@ -278,10 +226,6 @@ export function createWashingMachine(canvas, { light, still, blood, onFail }) {
     if (scene) gl.deleteTexture(scene);
     scene = texture(gl.RGBA8, sw, sh, Math.floor(Math.log2(Math.max(sw, sh))) + 1,
       gl.LINEAR_MIPMAP_LINEAR, gl.MIRRORED_REPEAT);
-    if (blood) {
-      if (image) gl.deleteTexture(image);
-      image = texture(gl.RGBA8, w, h, 1, gl.NEAREST, gl.CLAMP_TO_EDGE);
-    }
   }
 
   // Positive under water.
@@ -626,7 +570,7 @@ export function createWashingMachine(canvas, { light, still, blood, onFail }) {
     order.length = 0;
     for (const s of suds) {
       const grow = smooth(0, 0.5, s.age) * smooth(0, 0.5, s.life - s.age) * Math.max(0, s.wet);
-      push(s.x, s.y, s.z, s.r * grow * (1 - 0.25 * S.spin) * (blood ? 0.6 : 1), 0, s.seed, 0, blood ? 1 : 0.85, 0, 0);
+      push(s.x, s.y, s.z, s.r * grow * (1 - 0.25 * S.spin), 0, s.seed, 0, 0.85, 0, 0);
     }
     for (const b of bubbles) {
       const near = smooth(0.48, 0.72, b.z);
@@ -640,7 +584,7 @@ export function createWashingMachine(canvas, { light, still, blood, onFail }) {
         (d.vx - (d.x * d.vz) / d.z) * m, (d.vy - (d.y * d.vz) / d.z) * m);
     }
     order.sort((a, b) => b[2] - a[2]);
-    if (!blood) for (const g of glass) {
+    for (const g of glass) {
       if (g.life <= 0) continue;
       const a = Math.min(1, g.age * 9) * Math.min(1, (g.life - g.age) * 0.8);
       push(g.x, g.y, 0, g.r, 2, g.seed, 0, a * 0.9, 0, g.v * 5);
@@ -652,7 +596,6 @@ export function createWashingMachine(canvas, { light, still, blood, onFail }) {
     gl.uniform2f(u.uRes, w, h);
     gl.uniform1f(u.uScale, size.scale * (h / size.h));
     gl.uniform1f(u.uLight, S.light);
-    gl.uniform1f(u.uBlood, blood ? 1 : 0);
   }
 
   function draw() {
@@ -689,10 +632,9 @@ export function createWashingMachine(canvas, { light, still, blood, onFail }) {
     gl.uniform1f(U.u.uDrum, S.drum);
     gl.uniform1f(U.u.uFrame, S.frame);
     gl.uniform1f(U.u.uTime, S.time);
-    gl.uniform1f(U.u.uChop, blood ? 0.10 : 0.16);
+    gl.uniform1f(U.u.uChop, 0.16);
     gl.uniform1f(U.u.uCalm, S.spin);
-    gl.uniform1f(U.u.uThick, blood ? 1 : 0);
-    gl.uniform1f(U.u.uSwell, (1 - S.spin) * (blood ? 0.8 : 1));
+    gl.uniform1f(U.u.uSwell, 1 - S.spin);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
     target(scene, size.sw, size.sh);
@@ -721,7 +663,7 @@ export function createWashingMachine(canvas, { light, still, blood, onFail }) {
     gl.bindTexture(gl.TEXTURE_2D, scene);
     gl.generateMipmap(gl.TEXTURE_2D);
 
-    target(blood ? image : null, size.w, size.h);
+    target(null, size.w, size.h);
     gl.useProgram(B.p);
     common(B.u, size.w, size.h);
     gl.uniform1i(B.u.uScene, 0);
@@ -746,22 +688,6 @@ export function createWashingMachine(canvas, { light, still, blood, onFail }) {
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, data, 0, count * STRIDE);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
-
-    if (blood) {
-      const D = programs.post;
-      gl.disable(gl.BLEND);
-      gl.bindVertexArray(emptyVao);
-      target(null, size.w, size.h);
-      gl.useProgram(D.p);
-      gl.bindTexture(gl.TEXTURE_2D, dots);
-      gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, image);
-      gl.uniform1i(D.u.uImage, 0);
-      gl.uniform1i(D.u.uDots, 1);
-      gl.uniform1f(D.u.uTime, S.time);
-      gl.uniform1f(D.u.uFade, S.fade);
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
-    }
     gl.bindVertexArray(null);
   }
 
@@ -846,7 +772,7 @@ export function createWashingMachine(canvas, { light, still, blood, onFail }) {
     // Changing the canvas size clears it: draw now, not on the next frame.
     if (still) drawStill(); else draw();
   });
-  ro.observe(blood ? canvas.parentElement : canvas);
+  ro.observe(canvas);
 
   /* ---------- pointer: look around, splash, pull ---------- */
 
@@ -963,7 +889,7 @@ export function createWashingMachine(canvas, { light, still, blood, onFail }) {
 
   return {
     setLight(v) {
-      S.lightTo = v && !blood ? 1 : 0;
+      S.lightTo = v ? 1 : 0;
       if (still) drawStill();
     },
     // Half size of the text block in CSS pixels.

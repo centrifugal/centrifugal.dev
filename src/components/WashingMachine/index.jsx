@@ -2,16 +2,15 @@ import React from 'react';
 import { createWashingMachine } from './engine';
 import styles from './styles.module.css';
 
-// Hero background of ?theme=real: the inside of a working washing machine.
-// With `blood` (?theme=blood) the same machine is full of it, drawn with dots.
-export default function WashingMachine({ isDarkTheme, blood, onFail }) {
+// Hero background: the inside of a working washing machine.
+export default function WashingMachine({ isDarkTheme, onFail }) {
   const canvas = React.useRef(null);
   const machine = React.useRef(null);
 
   React.useEffect(() => {
     const el = canvas.current;
     const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const m = createWashingMachine(el, { light: !isDarkTheme, still, blood, onFail });
+    const m = createWashingMachine(el, { light: !isDarkTheme, still, onFail });
     if (!m) {
       onFail();
       return undefined;
@@ -40,5 +39,5 @@ export default function WashingMachine({ isDarkTheme, blood, onFail }) {
     if (machine.current) machine.current.setLight(!isDarkTheme);
   }, [isDarkTheme]);
 
-  return <canvas ref={canvas} className={blood ? styles.dots : styles.canvas} aria-hidden="true" />;
+  return <canvas ref={canvas} className={styles.canvas} aria-hidden="true" />;
 }

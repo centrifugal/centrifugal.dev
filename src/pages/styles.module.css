@@ -619,110 +619,48 @@ html[data-theme="dark"] .useCases::after {
 }
 
 /* ============================================================
-   Hero with ?theme=real — the WebGL washing machine drum.
+   Hero with the WebGL washing machine drum (the default).
    Taller, so that the drum has room, and with a soft shadow
    that keeps the text clear of the moving picture.
    ============================================================ */
-.heroReal {
+.heroMachine {
     min-height: clamp(460px, 66vh, 680px);
 }
 
-html[data-theme="dark"] .heroReal {
+html[data-theme="dark"] .heroMachine {
     background-color: #07090c;
     background-image: none;
 }
 
-html[data-theme="light"] .heroReal {
+html[data-theme="light"] .heroMachine {
     background-color: #dfe5ea;
 }
 
-html[data-theme="dark"] .heroReal .mainTitle,
-html[data-theme="dark"] .heroReal .subSubTitle {
+html[data-theme="dark"] .heroMachine .mainTitle,
+html[data-theme="dark"] .heroMachine .subSubTitle {
     text-shadow: 0 1px 14px rgba(0, 0, 0, 0.75), 0 1px 3px rgba(0, 0, 0, 0.6);
 }
 
-html[data-theme="light"] .heroReal .mainTitle,
-html[data-theme="light"] .heroReal .subSubTitle {
+html[data-theme="light"] .heroMachine .mainTitle,
+html[data-theme="light"] .heroMachine .subSubTitle {
     text-shadow: 0 0 14px rgba(255, 255, 255, 0.9), 0 0 3px rgba(255, 255, 255, 0.7);
 }
 
 /* These words are painted by a gradient behind them, a shadow would cover it. */
-.heroReal .subSubTitle span {
+.heroMachine .subSubTitle span {
     text-shadow: none !important;
 }
 
 /* The rotor turns right behind this line: a shadow keeps the two apart. */
-html[data-theme="dark"] .heroReal .subTitle {
+html[data-theme="dark"] .heroMachine .subTitle {
     filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.7)) drop-shadow(0 1px 7px rgba(0, 0, 0, 0.9));
 }
 
-html[data-theme="light"] .heroReal .subTitle {
+html[data-theme="light"] .heroMachine .subTitle {
     filter: drop-shadow(0 0 7px rgba(255, 255, 255, 0.95));
 }
 
-/* ============================================================
-   Hero with ?theme=blood — the same machine drawn with dots of
-   red on black. Always dark, and the text is set like a terminal.
-   ============================================================ */
-html[data-theme] .heroBlood {
-    background: #0b0b0b;
-    color: #f2eeee;
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-}
-
-html[data-theme] .heroBlood .mainTitle,
-html[data-theme] .heroBlood .subTitle,
-html[data-theme] .heroBlood .subSubTitle {
-    color: #f2eeee;
-    font-family: inherit;
-    text-shadow: 0 0 2px #0b0b0b, 0 0 8px #0b0b0b, 0 0 18px rgba(11, 11, 11, 0.9);
-}
-
-html[data-theme] .heroBlood .mainTitle {
-    letter-spacing: -0.02em;
-}
-
 /* The cat belongs to the classic animation. */
-.heroReal .mainTitle svg {
+.heroMachine .mainTitle svg {
     display: none;
-}
-
-/* Words on blocks of ink. */
-html[data-theme] .heroBlood .subTitle {
-    display: table;
-    padding: 0.12em 0.5em;
-    font-size: clamp(1rem, 2.7vw, 1.55rem);
-    text-transform: uppercase;
-    letter-spacing: 0;
-    color: #0b0b0b;
-    text-shadow: none;
-    background: #dc2038;
-    -webkit-text-fill-color: currentColor;
-    filter: none;
-}
-
-html[data-theme] .heroBlood .subSubTitle {
-    max-width: 46ch;
-    font-size: clamp(0.9rem, 1.7vw, 1.1rem);
-    line-height: 1.6;
-}
-
-html[data-theme] .heroBlood .subSubTitle span {
-    padding: 0 0.3em;
-    background: #0b0b0b;
-    color: #ff5468;
-    -webkit-text-fill-color: currentColor;
-}
-
-html[data-theme] .heroBlood .buttons a {
-    font-family: inherit;
-    color: #f2eeee;
-    border-color: #dc2038;
-    border-radius: 0;
-    background-color: rgba(11, 11, 11, 0.82);
-}
-
-html[data-theme] .heroBlood .buttons a:hover {
-    color: #0b0b0b;
-    background-color: #dc2038;
 }

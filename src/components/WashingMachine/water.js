@@ -38,7 +38,7 @@ function level(q) {
   return q > RL * RL ? Math.sqrt(q) : Math.max(0.12, RL + (q - RL * RL) / (2 * RL));
 }
 
-export function createWater({ depth, gravity, fill, grip = 1.5, thickness = 1, shake = [0.055, 0.045, 0.03, 0.055, 0.045] }) {
+export function createWater({ depth, gravity, fill, grip = 1.5, shake = [0.055, 0.045, 0.03, 0.055, 0.045] }) {
   const DZ = (depth - Z0) / NZ;
   const n = NA * NZ;
   const bed = new Float32Array(NA);
@@ -126,7 +126,7 @@ export function createWater({ depth, gravity, fill, grip = 1.5, thickness = 1, s
           const dn = j > 0 ? w[k - NA] : wk;
           const av = (v[k] + (j > 0 ? v[k - NA] : 0)) / 2;
           const dz = av > 0 ? wk - dn : up - wk;
-          const visc = thickness * (calm * (w[k1] + w[row + i0] - 2 * wk) + calm * (up + dn - 2 * wk));
+          const visc = calm * (w[k1] + w[row + i0] - 2 * wk) + calm * (up + dn - 2 * wk);
           // A thin film sticks to the wall.
           // The wall drags the layer next to it. Deep water slips over that layer,
           // so the drum carries up a sheet and not the whole pool.
@@ -146,7 +146,7 @@ export function createWater({ depth, gravity, fill, grip = 1.5, thickness = 1, s
             if (push < 0.2) push = 0.2;
             const rel = wm - omega;
             const dvx = rel > 0 ? v[k] - v[row + i0] : v[row + i1] - v[k];
-            const visc = thickness * 1.2 * (v[row + i0] + v[row + i1] - 2 * v[k]);
+            const visc = 1.2 * (v[row + i0] + v[row + i1] - 2 * v[k]);
             const drag = (0.16 * hold) / (0.45 + 2.6 * hz) + 0.05 / (hz + 0.002);
             // Lifters do not push evenly along the drum.
             const stir = (1 - bed[i]) * kick[j] * rel;
