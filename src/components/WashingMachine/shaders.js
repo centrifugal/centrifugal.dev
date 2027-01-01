@@ -547,7 +547,7 @@ vec3 water(vec3 ro, vec3 rd, float t, float tSolid) {
   float lod = log2(max(1.0, fw * 512.0));
   float ct = textureLod(uNoise, vec2(ca * 1.0 / PI, bp.z * 0.45) + vec2(0.03, 0.02) * uTime, lod).a
            * textureLod(uNoise, vec2(bp.z * 0.5, ca * 2.0 / PI) - vec2(0.02, 0.035) * uTime, lod).a;
-  cb *= 1.0 + (mix(2.6, 1.1, uLight) * smoothstep(0.52, 0.95, ct) - 0.12) * smoothstep(0.03, 0.25, tb) * (1.0 - 0.8 * uSpin);
+  cb *= 1.0 + (mix(1.3, 1.0, uLight) * smoothstep(0.45, 1.05, ct) - 0.06) * smoothstep(0.03, 0.25, tb) * (1.0 - 0.8 * uSpin);
   vec3 absorb = mix(vec3(2.5, 0.85, 0.55), vec3(2.0, 0.42, 0.20), uLight);
   vec3 tr3 = exp(-absorb * tb * 0.95);
   vec3 scat = mix(vec3(0.003, 0.026, 0.042), vec3(0.20, 0.60, 0.78), uLight);
@@ -558,40 +558,24 @@ vec3 water(vec3 ro, vec3 rd, float t, float tSolid) {
   // otherwise it sparkles from frame to frame.
   float rough = clamp(fw / cosV * 26.0 + abs(uFlow) * 0.05, 0.0, 1.0);
   float pw = mix(110.0, 22.0, rough), pk = mix(1.0, 0.24, rough);
-  float spec = pow(max(0.0, dot(rl, normalize(vec3(-0.35, 0.80, 0.42)))), pw)
-             + 0.6 * pow(max(0.0, dot(rl, normalize(vec3(0.55, 0.70, 0.40)))), pw * 1.4);
-  c += vec3(0.85, 0.95, 1.0) * spec * pk * mix(0.60, 0.8, uLight) * mix(0.3, 1.0, body);
-  // The bent edge of the water: darker where it turns away from the light, with
-  // a fine bright line on the side that the light falls on.
+  // The ripples are steeper here than for the rest, so that the lamps break into
+  // small glints. On a gentle surface they are large white patches.
+  vec3 rg = reflect(rd, normalize(n0 - rip * 0.17 * calm));
+  float spec = pow(max(0.0, dot(rg, normalize(vec3(-0.35, 0.80, 0.42)))), pw)
+             + 0.6 * pow(max(0.0, dot(rg, normalize(vec3(0.55, 0.70, 0.40)))), pw * 1.4);
+  c += vec3(0.85, 0.95, 1.0) * spec * pk * mix(0.34, 0.7, uLight) * mix(0.3, 1.0, body);
+  // The bent edge of the water is a little darker. No bright line here: it
+  // blinks as a white stripe when the edge moves over the metal.
   float men = smoothstep(0.0, 0.006, skin) * (1.0 - smoothstep(0.008, 0.034, skin));
-  float lit = studio(atan(-n0.y, -n0.x) + PI);
-  c *= 1.0 - 0.28 * men;
-  c += mix(vec3(0.060, 0.075, 0.085), vec3(0.16), uLight) * men * lit * lit;
+  c *= 1.0 - 0.20 * men;
 
-  // Foam: where the simulation made it, and a broken line along the wall.
-  float shore = (1.0 - smoothstep(0.03, 0.26, skin)) * smoothstep(0.0, 0.035, skin);
-  float amount = clamp(sf.a * mix(1.15, 0.85, uSpin) + shore * 0.34 * (1.0 - 0.6 * uSpin), 0.0, 1.0);
-  float cut = mix(0.74, 0.37, amount);
-  float foam = smoothstep(cut, cut + 0.11 + 0.05 * min(abs(uFlow), 3.0), nz);
-  if (foam > 0.003) {
-    vec4 cell = TEX2(uNoise, 0.72, vec2(0.0));
-    float h0 = mix(cell.g, cell.b, 0.35);
-    vec2 cx = TEXX(uSlope, 0.72, vec2(0.0)).ba, cy = TEXY(uSlope, 0.72, vec2(0.0)).ba;
-    vec2 mx = TEXX(uSlope, 0.36, d1 * 0.25).rg, my = TEXY(uSlope, 0.36, d1 * 0.25).rg;
-    vec3 gs = vec3(wt.x * cx.x, wt.y * cy.x, wt.x * cx.y + wt.y * cy.y) * 0.016
-            + vec3(wt.x * mx.x, wt.y * my.x, wt.x * mx.y + wt.y * my.y) * 0.13;
-    gs.xy = gs.xy * toW;
-    gs -= n0 * dot(gs, n0);
-    vec3 fn = normalize(n0 - gs);
-    float dif = max(0.0, dot(fn, normalize(vec3(-0.50, 0.68, -0.35))) * 0.9 + 0.1);
-    float bd = smoothstep(0.15, 0.85, h0);
-    vec3 fc = mix(vec3(0.110, 0.145, 0.175), vec3(0.84, 0.91, 0.96), uLight)
-            * (mix(0.18, 0.42, uLight) + mix(1.05, 0.80, uLight) * dif * dif) * mix(mix(0.36, 0.68, uLight), 1.12, bd);
-    fc += coral() * mix(0.05, 0.03, uLight) * exp(-(DEPTH - p.z) * 1.7);
-    fc += pow(max(0.0, dot(reflect(rd, fn), normalize(vec3(-0.35, 0.80, 0.30)))), 24.0) * 0.22 * (1.0 - 0.7 * rough);
-    float a = foam * smoothstep(0.0, 0.4, h0 + foam * 1.2 - 0.62);
-    c *= 1.0 - 0.30 * smoothstep(0.0, 0.35, foam) * (1.0 - a);
-    c = mix(c, fc, a * mix(0.86, 0.92, uLight) * smoothstep(0.0, 0.04, skin));
+  // Froth: a thin lace of tiny bubbles, only where the water has just broken.
+  // The water stays visible through it.
+  float froth = smoothstep(0.30, 0.95, sf.a) * smoothstep(0.44, 0.70, nz);
+  if (froth > 0.003) {
+    float lace = 1.0 - smoothstep(0.10, 0.50, TEX2(uNoise, 2.1, vec2(0.0)).b);
+    vec3 fc = mix(vec3(0.13, 0.17, 0.20), vec3(0.86, 0.93, 0.97), uLight) * (0.45 + 0.75 * max(0.0, dot(n, normalize(vec3(-0.50, 0.68, -0.35)))));
+    c = mix(c, fc, froth * (0.10 + 0.40 * lace) * smoothstep(0.0, 0.05, skin));
   }
   // At the very edge only the wet metal is left.
   return mix(cb, c, smoothstep(0.0, 0.018, skin));
