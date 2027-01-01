@@ -664,3 +664,44 @@ html[data-theme="light"] .heroMachine .subTitle {
 .heroMachine .mainTitle svg {
     display: none;
 }
+
+/* Switches between the washing machine and the classic animation. */
+.heroSwitch {
+    position: absolute;
+    right: 14px;
+    bottom: 14px;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 38px;
+    height: 38px;
+    padding: 0;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    border-radius: 50%;
+    background: rgba(10, 12, 16, 0.45);
+    color: #fff;
+    opacity: 0.6;
+    cursor: pointer;
+    transition: opacity 0.2s;
+}
+
+.heroSwitch:hover,
+.heroSwitch:focus-visible {
+    opacity: 1;
+}
+
+html[data-theme="light"] .heroSwitch {
+    border-color: rgba(28, 30, 33, 0.25);
+    background: rgba(255, 255, 255, 0.6);
+    color: #1c1e21;
+}
+
+@media (max-width: 600px) {
+    .heroSwitch {
+        right: 6px;
+        bottom: 6px;
+        width: 34px;
+        height: 34px;
+    }
+}
