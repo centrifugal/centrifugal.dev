@@ -504,15 +504,15 @@ Available since Centrifugo v6.5.2
 `publication_data_format` (string, default `""`) – enforces validation rules for publication data in channels. Possible values:
 
 * `""` (empty, default) – keeps the default behavior of Centrifugo v6 where empty data is rejected and no data validation checks are made on publish stage (leaving this to developer to control). 
-* `"json"` – validates that all published data is valid JSON, rejecting invalid JSON with a bad request error
-* `"json_object"` - stricter JSON format that only allows JSON objects to be presented in channels
+* `"json"` – validates that all published data is valid JSON in UTF-8 encoding, rejecting invalid JSON with a bad request error
+* `"json_object"` – same as `"json"`, but only allows JSON objects to be presented in channels
 * `"binary"` – tells Centrifugo that the format of data is arbitrary binary, this allows publishing empty payloads to channels.
 
 When set to `"json"` or `"json_object"`, Centrifugo validates publication data on both server API and client publish operations, ensuring data integrity across all publish sources. This is useful when you want to guarantee that only valid JSON messages flow through specific channels.
 
 When set to `"binary"`, Centrifugo allows empty data to be published, which can be useful for channels where you need to send signals or work with arbitrary binary payloads.
 
-With the default empty value Centrifugo passes payloads through as they are given. This is a deliberate choice: the same channel may carry JSON or binary data depending on what your application needs, and Centrifugo expects payloads to come from a trusted source – your application backend, which has validated them already. The only check happens on delivery: a payload which is not valid JSON can't be encoded into JSON protocol, so a client connected with JSON protocol which is supposed to receive it is disconnected with [code](codes.md) `3506` (inappropriate protocol), while clients connected with Protobuf protocol receive it as is. Setting `"json"` or `"json_object"` moves the check to the publish stage, where the publisher gets an error and the publication never reaches a channel.
+With the default empty value Centrifugo passes payloads through as they are given. This is a deliberate choice: the same channel may carry JSON or binary data depending on what your application needs, and Centrifugo expects payloads to come from a trusted source – your application backend, which has validated them already. The only check happens on delivery: a payload which is not valid JSON (this includes JSON with invalid UTF-8) can't be encoded into JSON protocol, so a client connected with JSON protocol which is supposed to receive it is disconnected with [code](codes.md) `3506` (inappropriate protocol), while clients connected with Protobuf protocol receive it as is. Setting `"json"` or `"json_object"` moves the check to the publish stage, where the publisher gets an error and the publication never reaches a channel.
 
 Note that `publication_data_format` is about publication data only. Connection info and channel info (`info`, `b64info` in a connection token, in proxy responses and in server API requests) always come from your backend and are not validated by this option. The same delivery rule applies to them: info which is not valid JSON can't be delivered to clients which use JSON protocol.
 
