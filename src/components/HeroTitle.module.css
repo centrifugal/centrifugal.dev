@@ -1,0 +1,18 @@
+.title {
+  position: relative;
+  display: inline-block;
+}
+
+.pro {
+  position: absolute;
+  right: -65px;
+  white-space: nowrap;
+  font-size: 0.5em;
+  top: 0.5em;
+}
+
+@media screen and (max-width: 600px) {
+  .pro {
+    right: -45px;
+  }
+}

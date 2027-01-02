@@ -11,6 +11,8 @@
     position: relative;
     overflow: hidden;
     isolation: isolate;
+    /* Room for the drum. The same for the classic animation: no jump on a switch. */
+    min-height: clamp(460px, 66vh, 680px);
     background-color: var(--palette-background-alt);
     color: var(--ifm-font-color-base);
 }
@@ -618,3 +620,81 @@ html[data-theme="dark"] .useCases::after {
     background: none;
 }
 
+/* ============================================================
+   Hero with the WebGL washing machine drum.
+   With a soft shadow that keeps the text clear of the moving
+   picture.
+   ============================================================ */
+html[data-theme="dark"] .heroMachine {
+    background-color: #07090c;
+    background-image: none;
+}
+
+html[data-theme="light"] .heroMachine {
+    background-color: #dfe5ea;
+}
+
+html[data-theme="dark"] .heroMachine .mainTitle,
+html[data-theme="dark"] .heroMachine .subSubTitle {
+    text-shadow: 0 1px 14px rgba(0, 0, 0, 0.75), 0 1px 3px rgba(0, 0, 0, 0.6);
+}
+
+html[data-theme="light"] .heroMachine .mainTitle,
+html[data-theme="light"] .heroMachine .subSubTitle {
+    text-shadow: 0 0 14px rgba(255, 255, 255, 0.9), 0 0 3px rgba(255, 255, 255, 0.7);
+}
+
+/* These words are painted by a gradient behind them, a shadow would cover it. */
+.heroMachine .subSubTitle span {
+    text-shadow: none !important;
+}
+
+/* The rotor turns right behind this line: a shadow keeps the two apart. */
+html[data-theme="dark"] .heroMachine .subTitle {
+    filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.7)) drop-shadow(0 1px 7px rgba(0, 0, 0, 0.9));
+}
+
+html[data-theme="light"] .heroMachine .subTitle {
+    filter: drop-shadow(0 0 7px rgba(255, 255, 255, 0.95));
+}
+
+/* Switches between the washing machine and the classic animation. */
+.heroSwitch {
+    position: absolute;
+    right: 14px;
+    bottom: 14px;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 38px;
+    height: 38px;
+    padding: 0;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    border-radius: 50%;
+    background: rgba(10, 12, 16, 0.45);
+    color: #fff;
+    opacity: 0.6;
+    cursor: pointer;
+    transition: opacity 0.2s;
+}
+
+.heroSwitch:hover,
+.heroSwitch:focus-visible {
+    opacity: 1;
+}
+
+html[data-theme="light"] .heroSwitch {
+    border-color: rgba(28, 30, 33, 0.25);
+    background: rgba(255, 255, 255, 0.6);
+    color: #1c1e21;
+}
+
+@media (max-width: 600px) {
+    .heroSwitch {
+        right: 6px;
+        bottom: 6px;
+        width: 34px;
+        height: 34px;
+    }
+}

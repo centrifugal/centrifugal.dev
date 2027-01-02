@@ -260,7 +260,7 @@ Bubble.prototype.render = function(elapsedTime) {
     this.draw();
 };
 
-function draw(canvas, _X, _Y, isDarkTheme) {
+function draw(canvas, _X, _Y, isDarkTheme, still) {
     // Always read current canvas dimensions. React state can be stale right
     // after a theme switch (the browser may have re-laid out the canvas
     // before setScale propagated).
@@ -327,6 +327,16 @@ function draw(canvas, _X, _Y, isDarkTheme) {
     segments.push(new Segment(ctx, X, Y, centerX, centerY, radius, radius * 1.45, lw * 8, 45,   1.5, 2, innerSegmentColor));
     segments.push(new Segment(ctx, X, Y, centerX, centerY, radius, radius * 1.45, lw * 8, 135,  1.5, 2, innerSegmentColor));
     segments.push(new Segment(ctx, X, Y, centerX, centerY, radius, radius * 1.45, lw * 8, 225,  1.5, 2, innerSegmentColor));
+
+    if (still) {
+        // One picture, for computers that are too slow for an animation.
+        for (const s of segments) s.draw();
+        for (const b of bubbles) {
+            b.appearProgress = 1;
+            b.draw();
+        }
+        return undefined;
+    }
 
     // Click handler: burst every bubble at the click position.
     const clickHandler = (event) => {
@@ -464,9 +474,9 @@ const Logo = (props) => {
     }
 
     React.useEffect(() => {
-        const cleanup = draw(canvas.current, scale.x, scale.y, props.isDarkTheme);
+        const cleanup = draw(canvas.current, scale.x, scale.y, props.isDarkTheme, props.still);
         return cleanup;
-    }, [scale.x, scale.y, props.isDarkTheme]);
+    }, [scale.x, scale.y, props.isDarkTheme, props.still]);
 
     return <canvas ref={canvas} style={{ width: "100%", height: "100%" }} />;
 }

@@ -5,10 +5,9 @@ import Head from "@docusaurus/Head";
 import Link from "@docusaurus/Link";
 import useBaseUrl from "@docusaurus/useBaseUrl";
 import styles from "../styles.module.css";
-import { useColorMode } from '@docusaurus/theme-common';
 import Hero from "../../components/Hero";
 import Highlight from '../components/Highlight'
-import TitleWithCatPro from '../components/TitleWithCatPro';
+import HeroTitle from '../../components/HeroTitle';
 import ImageRotator from '../../components/ImageRotator';
 import Pricing from '../components/Pricing';
 import ComparisonTable from '../components/ComparisonTable';
@@ -34,11 +33,10 @@ function Feature({ imageUrl, title, children }) {
 }
 
 function Header() {
-    const isDarkTheme = useColorMode().colorMode === 'dark';
     return (
         <Hero>
             <div className={styles.mainTitle}>
-                <TitleWithCatPro isDarkTheme={isDarkTheme} />
+                <HeroTitle pro />
             </div>
             <h1 className={styles.subTitle}>
                 Unlock the full power of Centrifugo
