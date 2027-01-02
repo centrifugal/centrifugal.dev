@@ -28,21 +28,23 @@ function saveChoice(value) {
   }
 }
 
-// The previous canvas animation is used with ?theme=classic or when the visitor
-// chose it. Starts as false to match the static HTML, and is set before the
-// first paint after hydration.
+// The classic animation is the default. The washing machine is for visitors who
+// turned it on, or with ?theme=machine; ?theme=classic shows the classic one
+// whatever was chosen. Starts as true to match the static HTML, and is set before
+// the first paint after hydration.
 const useBeforePaint = typeof window === 'undefined' ? React.useEffect : React.useLayoutEffect;
 function useClassicTheme() {
   const { search } = useLocation();
-  const [classic, setClassic] = React.useState(false);
+  const [classic, setClassic] = React.useState(true);
   useBeforePaint(() => {
-    setClassic(new URLSearchParams(search).get('theme') === 'classic' || readChoice() === 'classic');
+    const theme = new URLSearchParams(search).get('theme');
+    setClassic(theme === 'classic' || (theme !== 'machine' && readChoice() !== 'machine'));
   }, [search]);
-  const toggle = () => {
-    saveChoice(classic ? 'machine' : 'classic');
-    setClassic(!classic);
-  };
-  return [classic, toggle];
+  const choose = React.useCallback((value) => {
+    saveChoice(value);
+    setClassic(value === 'classic');
+  }, []);
+  return [classic, choose];
 }
 
 // A washing machine, crossed out while it is on.
@@ -62,16 +64,19 @@ function ThemeButton({ classic, onClick }) {
 
 export default function Hero({ children }) {
   const isDarkTheme = useColorMode().colorMode === 'dark';
-  const [wanted, toggle] = useClassicTheme();
-  // No WebGL2, or too slow: a still picture of the classic version. It moves only
-  // for visitors who chose it.
+  const [wanted, choose] = useClassicTheme();
+  // Too slow for the washing machine: a still picture of the classic version.
+  // No WebGL2 or no GPU: back to the classic version, and no button.
   const [failed, setFailed] = React.useState(null); // null, 'slow' or 'broken'
-  const onFail = React.useCallback((reason) => setFailed(reason || 'broken'), []);
+  const onFail = React.useCallback((reason) => {
+    setFailed(reason || 'broken');
+    if (!reason) choose('classic');
+  }, [choose]);
   const classic = wanted || Boolean(failed);
   const onSwitch = () => {
     // It was too slow, but the visitor may want to try again.
-    if (failed) setFailed(null);
-    if (!failed || wanted) toggle();
+    setFailed(null);
+    choose(classic ? 'machine' : 'classic');
   };
   return (
     <header id="hero" className={clsx("hero hero--primary", styles.heroBanner, !classic && styles.heroMachine)}>
