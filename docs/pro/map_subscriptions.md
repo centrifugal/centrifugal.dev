@@ -191,6 +191,12 @@ Distribute read load across PostgreSQL replicas:
 
 Replicas are used when `replica.enabled` is `true` and `replica.dsn` lists them – Centrifugo does not start when only one of the two is set. Reads from subscribers are spread across replicas, and a subscriber's read includes at least what it already received in live updates. With replicas, Centrifugo checks on start that the database is compatible with this, and logs an error if it is not or if the check can't be run. The stream broker reads history from replicas, including for server API calls (channels without publications may be read from the primary) – as replicas lag behind the primary, a publication may be missing from history read right after it was published. When the [in-memory cache layer](#in-memory-cache-layer) is enabled, cache loads and syncs read from the primary, not from replicas.
 
+:::caution
+
+Each address in `replica.dsn` must always lead to the same PostgreSQL server. Load balancers and reader endpoints of cloud providers, which spread connections over several replicas, are not supported here: a subscriber could miss publications without noticing until the next publication in the channel. To use several replicas, list the address of each one in `replica.dsn`. If an address starts leading to another server, for example after a failover, restart Centrifugo nodes.
+
+:::
+
 ### Broker fan-out
 
 By default, every Centrifugo node polls the PostgreSQL outbox independently. With broker fan-out, only one node per shard polls PostgreSQL and publishes updates through an external broker (Redis or NATS). This reduces the PostgreSQL polling load proportionally to cluster size.
