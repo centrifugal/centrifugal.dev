@@ -91,7 +91,7 @@ To summarize:
 
 * if you are using binary Protobuf clients and binary payloads everywhere – you are fine.
 * if you are using binary or JSON clients and valid JSON payloads everywhere – you are fine.
-* if you try to send binary data to JSON protocol based clients – you will get errors from Centrifugo.
+* if you send binary data or JSON with invalid UTF-8 to a channel with JSON protocol based clients – Centrifugo can't deliver it to them and disconnects these clients with [code](../server/codes.md) `3506` (inappropriate protocol). Set [publication_data_format](../server/channels.md#publication_data_format) to `json` or `json_object` to reject such data when it is published.
 
 ### Online presence for chat apps - online status of your contacts
 
